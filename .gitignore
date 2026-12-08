@@ -17,3 +17,6 @@ build/
 
 # Claude Code 개인 설정
 .claude/settings.local.json
+
+# 과제 원문 (외부 공개 금지, 로컬에서만 참고)
+docs/requirements/
