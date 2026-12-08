@@ -28,6 +28,7 @@ final class SearchViewModel: ObservableObject {
     }
 
     private let useCase: RecentSearchUseCase
+    private var submissionCount = 0   // 제출마다 다른 SearchSubmission.id를 만든다 (S10)
 
     @Published private(set) var state = State()
 
@@ -36,32 +37,60 @@ final class SearchViewModel: ObservableObject {
     }
 
     func send(_ action: Action) {
-        // TODO(구현): reduce(action)
+        reduce(action)
     }
 
     private func reduce(_ action: Action) {
         switch action {
         case .onAppear:
-            // TODO(구현): 저장된 최근 검색어를 불러온다 (S1)
-            break
-        case .queryChanged:
-            // TODO(구현): query를 바꾸고 모드·자동완성 후보를 갱신한다 (S2, S3, S9)
-            break
+            state.recentSearches = useCase.recentSearches()
+
+        case .queryChanged(let query):
+            // 검색창 텍스트는 입력한 그대로 둔다. 공백 제거는 모드 판정과 제출에서만 한다 (S2, S3, S5, S9)
+            var newState = state
+            newState.query = query
+            newState.suggestions = useCase.suggestions(for: query)
+            newState.mode = trimmed(query).isEmpty ? .recent : .autocomplete
+            state = newState
+
         case .submit:
-            // TODO(구현): 공백 제거 후 비어 있으면 무시, 아니면 저장하고 결과 모드 (S4, S5, S10)
-            break
-        case .select:
-            // TODO(구현): keyword로 query를 바꾸고 제출과 같이 처리 (S8)
-            break
-        case .delete:
-            // TODO(구현): keyword를 삭제하고 목록 갱신 (S11, S13)
-            break
+            search(keyword: state.query)
+
+        case .select(let keyword):
+            search(keyword: keyword)
+
+        case .delete(let keyword):
+            useCase.delete(keyword: keyword)
+            state.recentSearches = useCase.recentSearches()
+
         case .deleteAll:
-            // TODO(구현): 모두 삭제하고 목록 갱신 (S12, S13)
-            break
+            useCase.deleteAll()
+            state.recentSearches = useCase.recentSearches()
+
         case .cancel:
-            // TODO(구현): query를 비우고 최근 검색 모드 (S14)
-            break
+            var newState = state
+            newState.query = ""
+            newState.mode = .recent
+            state = newState
         }
+    }
+
+    /// 제출·선택 공통 처리. 공백 제거 후 비어 있으면 아무것도 하지 않는다 (S4, S5, S8, S10)
+    private func search(keyword: String) {
+        let keyword = trimmed(keyword)
+        guard !keyword.isEmpty else { return }
+
+        useCase.add(keyword: keyword)
+        submissionCount += 1
+
+        var newState = state
+        newState.query = keyword
+        newState.mode = .result(SearchSubmission(id: submissionCount, keyword: keyword))
+        newState.recentSearches = useCase.recentSearches()
+        state = newState
+    }
+
+    private func trimmed(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
