@@ -250,12 +250,28 @@ enum SearchErrorMessage {
 
 ## 7. 동시성 규칙
 실제 빌드 설정(앱 타깃): `SWIFT_VERSION = 6.0`, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPROACHABLE_CONCURRENCY = YES`, Xcode 26.0.1(Swift 6.2). 최소 배포 버전 `IPHONEOS_DEPLOYMENT_TARGET = 17.0`(모든 타깃)이며, iOS 17.0보다 높은 OS에서만 쓸 수 있는 API는 쓰지 않는다.
-- ViewModel·UseCase·Repository 구현은 기본 격리(MainActor)에 둔다. 네트워크 대기는 `async`로 하며 메인 스레드를 막지 않는다.
+
+### 계층별 격리
+짝 문서 7절과 같은 기준을 따른다.
+
+| 계층 | 격리 | 이유 |
+|---|---|---|
+| Domain (`GitHubRepo`, `GitHubRepoPage`, `SearchError`, `SearchPolicy`, `SearchRepository`, `SearchRepositoriesUseCase`, `DefaultSearchRepositoriesUseCase`) | `nonisolated` | Domain은 실행 맥락(UI 액터)에 의존하지 않는다 |
+| Data (DTO, `GitHubSearchRepository`, 네트워크 처리) | `nonisolated` | `nonisolated` 프로토콜인 `SearchRepository`를 따르고, 응답을 MainActor 밖에서 디코딩할 수 있어야 한다 |
+| Presentation (`SearchResultViewModel`, View, `SearchErrorMessage`) | MainActor (기본 격리) | 화면 상태는 UI 액터에서 다룬다 |
+| App | MainActor (기본 격리) | |
+
+- 앱 타깃은 기본 격리가 MainActor이므로, Domain·Data의 타입 선언에는 `nonisolated`를 명시한다.
 - Domain 엔티티와 DTO는 값 타입이며 `Sendable`이고, MainActor 밖에서 생성(디코딩)·전달될 수 있어야 한다.
+- 네트워크 대기는 `async`로 하며 메인 스레드를 막지 않는다.
 - ViewModel이 버려지면(새 제출, 결과 모드 이탈) 진행 중인 요청 작업은 취소된다(P11). 웹 화면 이동은 해당하지 않는다(P10). 취소는 오류로 표시하지 않는다.
-- 테스트 타깃(`GithubSearchTests`)에는 `SWIFT_DEFAULT_ACTOR_ISOLATION` 설정이 없어 기본 격리가 nonisolated다. 설정은 바꾸지 않고, MainActor 타입을 다루는 테스트 스위트와 MainActor 프로토콜을 따르는 테스트 더블은 MainActor에 격리한다.
 - 금지: `@preconcurrency import`, `nonisolated(unsafe)`, `@unchecked Sendable`, `DispatchQueue.main.async`, `Task.detached`로 경고를 피하는 것. 경고가 나면 원인을 보고한다.
-- 구현 단계에서 확인: Alamofire·Kingfisher가 이 설정(Swift 6 언어 모드, MainActor 기본 격리)에서 경고 없이 빌드되는지, 엔티티·DTO를 MainActor 밖에서 디코딩할 수 있게 하는 데 필요한 격리 표기.
+- 구현 단계에서 확인: Alamofire·Kingfisher가 이 설정(Swift 6 언어 모드, MainActor 기본 격리)에서 경고 없이 빌드되는지, `nonisolated` async 함수가 이 설정에서 어디서 실행되는지와 그에 따른 디코딩 위치.
+
+### 테스트 타깃
+- 테스트 타깃(`GithubSearchTests`)에는 `SWIFT_DEFAULT_ACTOR_ISOLATION` 설정이 없어 기본 격리가 nonisolated다. 설정은 바꾸지 않는다.
+- Domain·Data 테스트와 Domain 프로토콜을 따르는 테스트 더블은 별도 격리 표기 없이 둔다.
+- MainActor 타입(`SearchResultViewModel`, `SearchErrorMessage`)을 다루는 테스트 스위트는 MainActor에 격리한다.
 
 ## 8. 테스트
 
@@ -369,3 +385,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-08 | iOS 17.4(iPhone 15 Pro) 시뮬레이터 확인 추가: 9절 명령, 8절 사람 확인, 10절 5단계 확인 기준 |
 | 2026-12-08 | 17.0에 가장 가까운 설치 런타임이 17.2이므로 추가 확인 시뮬레이터를 iOS 17.4에서 iOS 17.2(iPhone 15 Pro)로 변경 |
 | 2026-12-08 | `docs/requirements/`가 저장소에서 제외되어 요구사항 원문·예시 이미지 링크를 일반 텍스트(경로 표기)로 변경 |
+| 2026-12-08 | 7절 격리 기준 변경: Domain·Data는 `nonisolated`, Presentation·App은 MainActor. 이유: Domain이 실행 맥락(UI 액터)에 의존하지 않도록(Clean Architecture). 테스트 격리 문장도 MainActor 타입을 다루는 스위트로 한정 |
