@@ -25,3 +25,4 @@ AI 결과를 어떻게 검토하고 무엇을 직접 결정했는지를 중심�
 ## 기록 목록
 | # | 단계 | 파일 |
 |---|---|---|
+| 01 | 구현 계획 문서와 인수조건 작성 | [01-plan-and-acceptance-criteria.md](prompts/01-plan-and-acceptance-criteria.md) |
