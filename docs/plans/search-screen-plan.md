@@ -102,7 +102,7 @@ App ──▶ Presentation ──▶ Domain ◀── Data
 ### 점검 방법 (단일 모듈이라 컴파일러가 강제하지 않으므로 단계마다 확인)
 - `grep -rn "import SwiftUI" GithubSearch/Domain GithubSearch/Data` 결과가 없다.
 - `grep -rln "UserDefaults" GithubSearch | grep -v "/Data/\|/App/"` 결과가 없다.
-- `grep -rn "Default[A-Za-z]*UseCase(\|UserDefaults[A-Za-z]*Repository(" GithubSearch/Presentation` 결과가 없다.
+- `grep -rn "Default[A-Za-z]*UseCase(\|Defaults[A-Za-z]*Repository(" GithubSearch/Presentation` 결과가 없다.
 
 ## 4. 계층별 내용
 
@@ -135,7 +135,7 @@ protocol RecentSearchUseCase {
 - 앱 실행 중 최근 검색어 목록의 기준은 UseCase가 가진 목록이다.
 
 ### Data
-- `UserDefaultsRecentSearchRepository`는 `RecentSearchRepository`를 따르며, 사용할 `UserDefaults` 인스턴스를 생성자로 받는다(테스트는 별도 suite를 쓴다).
+- `DefaultsRecentSearchRepository`는 `RecentSearchRepository`를 따르며, 사용할 `UserDefaults` 인스턴스를 생성자로 받는다(테스트는 별도 suite를 쓴다).
 - 저장 형식(키 이름, 인코딩 구조)은 Data 계층 안의 결정이며 다른 계층에 노출하지 않는다.
 
 ### 오류 정책
@@ -242,7 +242,7 @@ enum SearchDateText {
 | 계층 | 격리 | 이유 |
 |---|---|---|
 | Domain (`RecentSearch`, `RecentSearchRepository`, `RecentSearchUseCase`, `DefaultRecentSearchUseCase`) | `nonisolated` | Domain은 실행 맥락(UI 액터)에 의존하지 않는다. MainActor는 Presentation의 사정이므로 안쪽 계층의 계약에 넣지 않는다 |
-| Data (`UserDefaultsRecentSearchRepository`) | `nonisolated` | `nonisolated` 프로토콜인 `RecentSearchRepository`를 따른다 |
+| Data (`DefaultsRecentSearchRepository`) | `nonisolated` | `nonisolated` 프로토콜인 `RecentSearchRepository`를 따른다 |
 | Presentation (`SearchViewModel`, View, `SearchDateText`) | MainActor (기본 격리) | 화면 상태는 UI 액터에서 다룬다 |
 | App | MainActor (기본 격리) | |
 
@@ -272,7 +272,7 @@ enum SearchDateText {
 - Repository 저장이 반영되지 않아도(저장 실패를 흉내 내는 Fake) 앱 실행 중 목록에는 추가·삭제가 반영된다 (오류 정책)
 - 변경 내용이 Repository에 저장된다 (S11, S12, S16)
 
-### Data — `UserDefaultsRecentSearchRepository` (테스트마다 별도 UserDefaults suite, 테스트 후 제거)
+### Data — `DefaultsRecentSearchRepository` (테스트마다 별도 UserDefaults suite, 테스트 후 제거)
 - 저장한 목록을 새 인스턴스가 같은 검색어·날짜·순서로 읽는다 (S16)
 - 저장된 값이 없으면 빈 목록 (오류 정책)
 - 읽을 수 없는 데이터가 있으면 빈 목록 (오류 정책)
@@ -324,7 +324,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 |---|---|---|---|
 | 0 | 프로젝트 생성, Swift 6 언어 모드, Default Actor Isolation MainActor | `project.pbxproj`에 7절 값이 있다 | 완료 |
 | 1 | Domain: `RecentSearch`, `RecentSearchRepository`, `RecentSearchUseCase` 선언 → 8절 Domain 테스트 작성(실패 확인) → `DefaultRecentSearchUseCase` 구현 | Domain 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
-| 2 | Data: 8절 Data 테스트 작성(실패 확인) → `UserDefaultsRecentSearchRepository` 구현 | Data 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
+| 2 | Data: 8절 Data 테스트 작성(실패 확인) → `DefaultsRecentSearchRepository` 구현 | Data 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 3 | Presentation: `SearchMode`, `SearchViewModel`, `SearchDateText` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
 | 4 | 검색 화면 View(5절 구성, 결과 모드는 임시 화면), App에서 의존성 조립, 템플릿 `ContentView` 대체, `@main` 파일을 `App/`으로 이동, 템플릿 단위 테스트 파일 삭제 | 빌드 성공, 전체 단위 테스트 통과, 빌드 경고 없음, 3절 점검 통과, iOS 17.2 시뮬레이터에서도 단위 테스트 통과, 8절 "사람이 시뮬레이터에서 확인" 항목을 두 시뮬레이터에서 (나)가 확인 | 대기 |
 
@@ -365,3 +365,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-08 | `docs/requirements/`가 저장소에서 제외되어 요구사항 원문·예시 이미지 링크를 일반 텍스트(경로 표기)로 변경 |
 | 2026-12-08 | 7절 격리 기준 변경: Domain·Data는 `nonisolated`, Presentation·App은 MainActor. 이유: Domain이 실행 맥락(UI 액터)에 의존하지 않도록(Clean Architecture). 테스트 격리 문장도 MainActor 타입을 다루는 스위트로 한정 |
 | 2026-12-08 | 자동완성 입력의 앞뒤 공백 제거를 UseCase 책임으로 명시(4절 `suggestions(for:)` 주석, 8절 Domain 자동완성 항목). 1단계 평가 지적 반영 |
+| 2026-12-08 | Data Repository 이름을 `DefaultsRecentSearchRepository`로 변경(3절 점검 grep, 4·7·8·10절) |
