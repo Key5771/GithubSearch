@@ -324,7 +324,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 |---|---|---|---|
 | 0 | 프로젝트 생성, Swift 6 언어 모드, Default Actor Isolation MainActor | `project.pbxproj`에 7절 값이 있다 | 완료 |
 | 1 | Domain: `RecentSearch`, `RecentSearchRepository`, `RecentSearchUseCase` 선언 → 8절 Domain 테스트 작성(실패 확인) → `DefaultRecentSearchUseCase` 구현 | Domain 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
-| 2 | Data: 8절 Data 테스트 작성(실패 확인) → `DefaultsRecentSearchRepository` 구현 | Data 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
+| 2 | Data: 8절 Data 테스트 작성(실패 확인) → `DefaultsRecentSearchRepository` 구현 | Data 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 3 | Presentation: `SearchMode`, `SearchViewModel`, `SearchDateText` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
 | 4 | 검색 화면 View(5절 구성, 결과 모드는 임시 화면), App에서 의존성 조립, 템플릿 `ContentView` 대체, `@main` 파일을 `App/`으로 이동, 템플릿 단위 테스트 파일 삭제 | 빌드 성공, 전체 단위 테스트 통과, 빌드 경고 없음, 3절 점검 통과, iOS 17.2 시뮬레이터에서도 단위 테스트 통과, 8절 "사람이 시뮬레이터에서 확인" 항목을 두 시뮬레이터에서 (나)가 확인 | 대기 |
 
