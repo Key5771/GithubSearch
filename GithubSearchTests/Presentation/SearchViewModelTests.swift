@@ -140,6 +140,25 @@ struct SearchViewModelTests {
         #expect(useCase.addedKeywords.map(trimmed) == ["swift"])
     }
 
+    // R1·S5: 띄어쓰기가 있는 검색어를 한 글자씩 입력해 제출하면 그대로 검색·저장된다.
+    // 검색창(TextField)은 화면에 보이는 값(state.query) 뒤에 글자를 붙여 보내므로, 그 과정을 그대로 흉내 낸다.
+    // 입력 중에 공백을 지우면 "swift " → "swift"가 되어 결국 "swiftui"가 된다.
+    @Test func submit_keywordTypedWithInnerSpace_keepsSpaceInQuerySubmissionAndSave() throws {
+        let (sut, useCase) = makeSUT()
+        sut.send(.onAppear)
+
+        for character in "swift ui" {
+            sut.send(.queryChanged(sut.state.query + String(character)))
+        }
+        sut.send(.submit)
+
+        #expect(sut.state.query == "swift ui")
+        let submitted = try #require(submission(sut.state.mode))
+        #expect(submitted.keyword == "swift ui")
+        #expect(useCase.addedKeywords.map(trimmed) == ["swift ui"])
+        #expect(sut.state.recentSearches.first?.keyword == "swift ui")
+    }
+
     // AC1-20, 계획 8절 "같은 검색어를 다시 제출하면 .result에 담긴 제출이 이전과 다르다"
     @Test func submit_sameKeywordAgain_createsDifferentSubmission() throws {
         let (sut, _) = makeSUT()
@@ -281,6 +300,7 @@ struct SearchViewModelTests {
         sut.send(.deleteAll)
 
         #expect(useCase.deleteAllCallCount == 1)
+        #expect(sut.state.recentSearches == useCase.recentSearches())
         #expect(sut.state.recentSearches.isEmpty)
     }
 
