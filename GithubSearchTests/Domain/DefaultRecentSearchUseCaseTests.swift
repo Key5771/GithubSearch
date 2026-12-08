@@ -222,6 +222,28 @@ struct DefaultRecentSearchUseCaseTests {
         #expect(sut.suggestions(for: "SWIFT") == [search("awesome-swift", 2)])
     }
 
+    // S3 "query(앞뒤 공백 제거)", 계획 4절 "입력의 앞뒤 공백은 무시한다"(수정 제안)
+    @Test func suggestions_ignoreSurroundingWhitespaceInInput() {
+        let (sut, _, _) = makeSUT(stored: [
+            search("Swift", 1),
+            search("Kotlin", 3),
+            search("SwiftUI", 2),
+        ])
+
+        #expect(sut.suggestions(for: " swi \n") == [
+            search("SwiftUI", 2),
+            search("Swift", 1),
+        ])
+    }
+
+    // S2·S3: 공백뿐인 입력은 후보가 없다
+    @Test func suggestions_whitespaceOnlyInput_returnsEmpty() throws {
+        let (sut, _, _) = makeSUT(stored: [search("swift ui", 1)])
+        try #require(!sut.recentSearches().isEmpty) // Given: 공백이 들어간 검색어가 저장되어 있다
+
+        #expect(sut.suggestions(for: " ").isEmpty)
+    }
+
     // O3, 계획 8절 "후보는 최근 검색어 중에서만 나온다"
     @Test func suggestions_comeOnlyFromRecentSearches() throws {
         let (sut, _, _) = makeSUT(stored: [
