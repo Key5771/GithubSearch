@@ -126,7 +126,7 @@ protocol RecentSearchUseCase {
     /// 대소문자 무시로 같은 검색어를 지운다
     func delete(keyword: String)
     func deleteAll()
-    /// 입력을 포함하는 최근 검색어, 대소문자 무시, 날짜 내림차순
+    /// 입력(앞뒤 공백 제거)을 포함하는 최근 검색어, 대소문자 무시, 날짜 내림차순. 공백뿐인 입력은 빈 목록
     func suggestions(for input: String) -> [RecentSearch]
 }
 ```
@@ -237,10 +237,24 @@ enum SearchDateText {
 
 ## 7. 동시성 규칙
 실제 빌드 설정(앱 타깃): `SWIFT_VERSION = 6.0`, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, `SWIFT_APPROACHABLE_CONCURRENCY = YES`, Xcode 26.0.1(Swift 6.2). 최소 배포 버전 `IPHONEOS_DEPLOYMENT_TARGET = 17.0`(모든 타깃)이며, iOS 17.0보다 높은 OS에서만 쓸 수 있는 API는 쓰지 않는다.
-- 별도 표시가 없는 타입은 MainActor에 격리된다. 이 문서의 ViewModel·UseCase·Repository는 모두 동기 작업이므로 MainActor에 그대로 둔다.
-- `RecentSearch`는 값 타입이며 `Sendable`을 만족한다.
+
+### 계층별 격리
+| 계층 | 격리 | 이유 |
+|---|---|---|
+| Domain (`RecentSearch`, `RecentSearchRepository`, `RecentSearchUseCase`, `DefaultRecentSearchUseCase`) | `nonisolated` | Domain은 실행 맥락(UI 액터)에 의존하지 않는다. MainActor는 Presentation의 사정이므로 안쪽 계층의 계약에 넣지 않는다 |
+| Data (`UserDefaultsRecentSearchRepository`) | `nonisolated` | `nonisolated` 프로토콜인 `RecentSearchRepository`를 따른다 |
+| Presentation (`SearchViewModel`, View, `SearchDateText`) | MainActor (기본 격리) | 화면 상태는 UI 액터에서 다룬다 |
+| App | MainActor (기본 격리) | |
+
+- 앱 타깃은 기본 격리가 MainActor이므로, Domain·Data의 타입 선언에는 `nonisolated`를 명시한다.
+- `nonisolated`는 실행 위치를 바꾸지 않는다. 이 문서의 Domain·Data 작업은 모두 동기 작업이며, 호출한 쪽(MainActor인 ViewModel)에서 그대로 실행된다.
+- `RecentSearch`는 값 타입이며 `Sendable`을 만족한다. UseCase·Repository 구현은 `Sendable`을 요구하지 않는다(ViewModel 안에서만 쓰며, 액터 사이에서 공유하지 않는다).
 - 금지: `@preconcurrency import`, `nonisolated(unsafe)`, `@unchecked Sendable`, `DispatchQueue.main.async`, `Task.detached`로 경고를 피하는 것. 경고가 나면 원인을 보고한다.
-- 테스트 타깃(`GithubSearchTests`)에는 `SWIFT_DEFAULT_ACTOR_ISOLATION` 설정이 없어 기본 격리가 nonisolated다. 설정은 바꾸지 않고, MainActor 타입을 다루는 테스트 스위트와 MainActor 프로토콜을 따르는 테스트 더블은 MainActor에 격리한다.
+
+### 테스트 타깃
+- 테스트 타깃(`GithubSearchTests`)에는 `SWIFT_DEFAULT_ACTOR_ISOLATION` 설정이 없어 기본 격리가 nonisolated다. 설정은 바꾸지 않는다.
+- Domain·Data 테스트와 Domain 프로토콜을 따르는 테스트 더블은 별도 격리 표기 없이 둔다.
+- MainActor 타입(`SearchViewModel`, `SearchDateText`)을 다루는 테스트 스위트는 MainActor에 격리한다.
 
 ## 8. 테스트
 
@@ -254,7 +268,7 @@ enum SearchDateText {
 - 11번째 추가 시 가장 오래된 항목이 지워진다 (S7)
 - 삭제는 해당 항목만 지운다(대소문자 무시) (S11)
 - 전체 삭제 후 빈 목록 (S12)
-- 자동완성: 후보는 최근 검색어 중에서만 나온다, 포함 일치, 대소문자 무시, 날짜 내림차순, 일치 없으면 빈 목록 (S3)
+- 자동완성: 후보는 최근 검색어 중에서만 나온다, 포함 일치, 대소문자 무시, 날짜 내림차순, 일치 없으면 빈 목록, 입력의 앞뒤 공백 무시, 공백뿐인 입력은 빈 목록 (S3)
 - Repository 저장이 반영되지 않아도(저장 실패를 흉내 내는 Fake) 앱 실행 중 목록에는 추가·삭제가 반영된다 (오류 정책)
 - 변경 내용이 Repository에 저장된다 (S11, S12, S16)
 
@@ -309,7 +323,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 단계 | 작업 | 확인 기준 | 상태 |
 |---|---|---|---|
 | 0 | 프로젝트 생성, Swift 6 언어 모드, Default Actor Isolation MainActor | `project.pbxproj`에 7절 값이 있다 | 완료 |
-| 1 | Domain: `RecentSearch`, `RecentSearchRepository`, `RecentSearchUseCase` 선언 → 8절 Domain 테스트 작성(실패 확인) → `DefaultRecentSearchUseCase` 구현 | Domain 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
+| 1 | Domain: `RecentSearch`, `RecentSearchRepository`, `RecentSearchUseCase` 선언 → 8절 Domain 테스트 작성(실패 확인) → `DefaultRecentSearchUseCase` 구현 | Domain 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 2 | Data: 8절 Data 테스트 작성(실패 확인) → `UserDefaultsRecentSearchRepository` 구현 | Data 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
 | 3 | Presentation: `SearchMode`, `SearchViewModel`, `SearchDateText` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
 | 4 | 검색 화면 View(5절 구성, 결과 모드는 임시 화면), App에서 의존성 조립, 템플릿 `ContentView` 대체, `@main` 파일을 `App/`으로 이동, 템플릿 단위 테스트 파일 삭제 | 빌드 성공, 전체 단위 테스트 통과, 빌드 경고 없음, 3절 점검 통과, iOS 17.2 시뮬레이터에서도 단위 테스트 통과, 8절 "사람이 시뮬레이터에서 확인" 항목을 두 시뮬레이터에서 (나)가 확인 | 대기 |
@@ -349,3 +363,5 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-08 | iOS 17.4(iPhone 15 Pro) 시뮬레이터 확인 추가: 9절 명령, 8절 사람 확인, 10절 4단계 확인 기준 |
 | 2026-12-08 | 17.0에 가장 가까운 설치 런타임이 17.2이므로 추가 확인 시뮬레이터를 iOS 17.4에서 iOS 17.2(iPhone 15 Pro)로 변경 |
 | 2026-12-08 | `docs/requirements/`가 저장소에서 제외되어 요구사항 원문·예시 이미지 링크를 일반 텍스트(경로 표기)로 변경 |
+| 2026-12-08 | 7절 격리 기준 변경: Domain·Data는 `nonisolated`, Presentation·App은 MainActor. 이유: Domain이 실행 맥락(UI 액터)에 의존하지 않도록(Clean Architecture). 테스트 격리 문장도 MainActor 타입을 다루는 스위트로 한정 |
+| 2026-12-08 | 자동완성 입력의 앞뒤 공백 제거를 UseCase 책임으로 명시(4절 `suggestions(for:)` 주석, 8절 Domain 자동완성 항목). 1단계 평가 지적 반영 |
