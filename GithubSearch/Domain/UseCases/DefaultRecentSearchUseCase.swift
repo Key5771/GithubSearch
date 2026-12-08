@@ -8,34 +8,52 @@
 import Foundation
 
 nonisolated final class DefaultRecentSearchUseCase: RecentSearchUseCase {
+    private static let maxCount = 10
+
     private let repository: RecentSearchRepository
     private let now: () -> Date
 
+    /// 앱 실행 중 기준 목록. 항상 날짜 내림차순, 최대 10개를 유지한다.
+    private var recent: [RecentSearch]
+
     init(repository: RecentSearchRepository, now: @escaping () -> Date) {
-        // TODO(구현): 앱 실행 중 기준이 될 최근 검색어 목록 준비
         self.repository = repository
         self.now = now
+        self.recent = Array(repository.load()
+            .sorted { $0.searchedAt > $1.searchedAt }
+            .prefix(Self.maxCount))
     }
 
     func recentSearches() -> [RecentSearch] {
-        // TODO(구현): 날짜 내림차순, 최대 10개
-        []
+        recent
     }
 
     func add(keyword: String) {
-        // TODO(구현): 공백 제거, 공백뿐이면 무시, 대소문자 무시 중복 교체, 현재 시각으로 맨 앞, 10개 제한, 저장
+        let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        recent.removeAll { Self.isSame($0.keyword, trimmed) }
+        recent.insert(RecentSearch(keyword: trimmed, searchedAt: now()), at: 0)
+        recent = Array(recent.prefix(Self.maxCount))
+        repository.save(recent)
     }
 
     func delete(keyword: String) {
-        // TODO(구현): 대소문자 무시로 같은 검색어 삭제, 저장
+        recent.removeAll { Self.isSame($0.keyword, keyword) }
+        repository.save(recent)
     }
 
     func deleteAll() {
-        // TODO(구현): 모두 삭제, 저장
+        recent = []
+        repository.save(recent)
     }
 
     func suggestions(for input: String) -> [RecentSearch] {
-        // TODO(구현): 입력을 포함하는 최근 검색어, 대소문자 무시, 날짜 내림차순
-        []
+        recent.filter { $0.keyword.range(of: input.trimmingCharacters(in: .whitespacesAndNewlines), options: .caseInsensitive) != nil }
+    }
+
+    /// 대소문자 무시로 같은 검색어인지
+    private static func isSame(_ lhs: String, _ rhs: String) -> Bool {
+        lhs.caseInsensitiveCompare(rhs) == .orderedSame
     }
 }

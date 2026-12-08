@@ -15,6 +15,6 @@ nonisolated protocol RecentSearchUseCase {
     /// 대소문자 무시로 같은 검색어를 지운다
     func delete(keyword: String)
     func deleteAll()
-    /// 입력을 포함하는 최근 검색어, 대소문자 무시, 날짜 내림차순
+    /// 입력(앞뒤 공백 제거)을 포함하는 최근 검색어, 대소문자 무시, 날짜 내림차순. 공백뿐인 입력은 빈 목록
     func suggestions(for input: String) -> [RecentSearch]
 }
