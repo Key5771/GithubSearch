@@ -60,6 +60,7 @@
 | 현재 시각 | UseCase가 현재 시각을 `() -> Date` 클로저로 주입받는다 | 테스트에서 날짜 정렬·표시를 고정된 값으로 검증하기 위해 |
 | 외부 라이브러리 | 이 문서 범위에서는 쓰지 않는다 (Alamofire·Kingfisher는 짝 문서에서 추가) | 최근 검색어·자동완성은 Foundation·SwiftUI로 충분하다 |
 | 테스트 | Swift Testing (`GithubSearchTests` 타깃) | 프로젝트에 이미 구성돼 있다 |
+| 상태 관리 | `SearchViewModel`은 `State` + `Action`(`send`) 단방향, `ObservableObject` + `@Published` | 사용자 결정 |
 
 ### 이름 규칙
 - 프로젝트 `GithubSearch`, 앱 타깃 `GithubSearch`, 단위 테스트 타깃 `GithubSearchTests`, 스킴 `GithubSearch`.
@@ -181,22 +182,31 @@ struct SearchSubmission: Equatable {
     let keyword: String  // 앞뒤 공백을 제거한 검색어
 }
 
-@Observable
-final class SearchViewModel {
-    var query: String                              // 검색창 텍스트
-    private(set) var recentSearches: [RecentSearch] // 최근 검색 모드 목록
-    private(set) var suggestions: [RecentSearch]    // 자동완성 모드 목록
-    private(set) var mode: SearchMode               // 화면 아래 영역 모드
+@MainActor
+final class SearchViewModel: ObservableObject {
+    struct State {
+        var query: String = ""                    // 검색창 텍스트
+        var recentSearches: [RecentSearch] = []   // 최근 검색 모드 목록
+        var suggestions: [RecentSearch] = []      // 자동완성 모드 목록
+        var mode: SearchMode = .recent            // 화면 아래 영역 모드
+    }
 
-    func onAppear()
-    func submit()
-    func select(keyword: String)
-    func delete(keyword: String)
-    func deleteAll()
-    func cancel()
+    enum Action {
+        case onAppear
+        case queryChanged(String)
+        case submit
+        case select(keyword: String)
+        case delete(keyword: String)
+        case deleteAll
+        case cancel
+    }
+
+    @Published private(set) var state: State
+    func send(_ action: Action)
 }
 ```
 - `SearchViewModel`은 `RecentSearchUseCase`만 생성자로 받는다.
+- 화면은 `send(_:)`로 동작을 보내고 `state`만 읽는다. 동작 규칙(S1~S17)의 `query`, `recentSearches`, `suggestions`, `mode`는 `state`의 같은 이름 필드를 가리킨다. 검색창 입력은 `.queryChanged`로 보낸다.
 
 ```swift
 // Presentation/Common: 자동완성 날짜 표시 문구
@@ -206,15 +216,15 @@ enum SearchDateText {
 ```
 
 ### 사용자 동작
-| 동작 | 설명 |
-|---|---|
-| 화면 진입 | 저장된 최근 검색어를 불러온다 |
-| 검색어 변경 | `query` 변경 |
-| 검색 제출 | 키보드 검색 버튼 |
-| 검색어 선택 | 최근 검색어 또는 자동완성 후보 선택 (검색어 문자열을 받는다) |
-| 최근 검색어 삭제 | 검색어 하나 |
-| 전체 삭제 | |
-| 취소 | `취소` 버튼 |
+| 동작 | Action | 설명 |
+|---|---|---|
+| 화면 진입 | `.onAppear` | 저장된 최근 검색어를 불러온다 |
+| 검색어 변경 | `.queryChanged(String)` | `query` 변경 |
+| 검색 제출 | `.submit` | 키보드 검색 버튼 |
+| 검색어 선택 | `.select(keyword:)` | 최근 검색어 또는 자동완성 후보 선택 (검색어 문자열을 받는다) |
+| 최근 검색어 삭제 | `.delete(keyword:)` | 검색어 하나 |
+| 전체 삭제 | `.deleteAll` | |
+| 취소 | `.cancel` | `취소` 버튼 |
 
 ### 동작 규칙
 - S1. 앱을 처음 열면 `mode == .recent`이고, `recentSearches`는 저장된 최근 검색어를 날짜 내림차순으로 최대 10개 담는다.
@@ -278,6 +288,7 @@ enum SearchDateText {
 - 읽을 수 없는 데이터가 있으면 빈 목록 (오류 정책)
 
 ### Presentation — `SearchViewModel` (테스트 더블: `RecentSearchUseCase`를 Fake로 대체)
+- 동작은 `send(_:)`로 보내고 결과는 `state`의 필드로 확인한다.
 - 화면 진입 후 `mode == .recent`, `recentSearches`가 UseCase 결과와 같다 (S1)
 - `query`가 공백뿐이면 `.recent` (S2)
 - `query` 입력 시 `.autocomplete`, `suggestions`가 입력에 맞는 후보다 (S3)
@@ -301,6 +312,7 @@ enum SearchDateText {
 - 검색 후 앱을 완전히 종료하고 다시 열어도 최근 검색어가 같다 (S16, R5)
 - 같은 검색어를 다시 제출하면 결과 영역이 새로 시작한다 (S10) — 임시 화면에서는 검색어 표시가 유지되는 것만 확인하고, 실제 동작은 짝 문서 5단계에서 확인한다
 - `취소`를 누르면 키보드가 내려가고 최근 검색 모드가 된다 (S14)
+- 최근 검색어·자동완성 후보를 선택하거나 앞뒤 공백이 있는 검색어를 제출한 직후, 결과 영역이 풀리지 않고 유지된다 (S9 예외)
 
 ## 9. 빌드·테스트 명령
 ```bash
@@ -325,7 +337,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 0 | 프로젝트 생성, Swift 6 언어 모드, Default Actor Isolation MainActor | `project.pbxproj`에 7절 값이 있다 | 완료 |
 | 1 | Domain: `RecentSearch`, `RecentSearchRepository`, `RecentSearchUseCase` 선언 → 8절 Domain 테스트 작성(실패 확인) → `DefaultRecentSearchUseCase` 구현 | Domain 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 2 | Data: 8절 Data 테스트 작성(실패 확인) → `DefaultsRecentSearchRepository` 구현 | Data 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
-| 3 | Presentation: `SearchMode`, `SearchViewModel`, `SearchDateText` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
+| 3 | Presentation: `SearchMode`, `SearchViewModel`, `SearchDateText` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 4 | 검색 화면 View(5절 구성, 결과 모드는 임시 화면), App에서 의존성 조립, 템플릿 `ContentView` 대체, `@main` 파일을 `App/`으로 이동, 템플릿 단위 테스트 파일 삭제 | 빌드 성공, 전체 단위 테스트 통과, 빌드 경고 없음, 3절 점검 통과, iOS 17.2 시뮬레이터에서도 단위 테스트 통과, 8절 "사람이 시뮬레이터에서 확인" 항목을 두 시뮬레이터에서 (나)가 확인 | 대기 |
 
 ## 부록
@@ -366,3 +378,5 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-08 | 7절 격리 기준 변경: Domain·Data는 `nonisolated`, Presentation·App은 MainActor. 이유: Domain이 실행 맥락(UI 액터)에 의존하지 않도록(Clean Architecture). 테스트 격리 문장도 MainActor 타입을 다루는 스위트로 한정 |
 | 2026-12-08 | 자동완성 입력의 앞뒤 공백 제거를 UseCase 책임으로 명시(4절 `suggestions(for:)` 주석, 8절 Domain 자동완성 항목). 1단계 평가 지적 반영 |
 | 2026-12-08 | Data Repository 이름을 `DefaultsRecentSearchRepository`로 변경(3절 점검 grep, 4·7·8·10절) |
+| 2026-12-08 | `SearchViewModel`을 State/Action(`send`) 형태와 `ObservableObject` + `@Published`로 변경, 검색창 입력 Action `.queryChanged` 추가(2·6·8절) |
+| 2026-12-09 | 8절 사람 확인에 "선택·공백 포함 제출 직후 결과 영역 유지(S9 예외)" 추가. 3단계 평가 지적 반영 |
