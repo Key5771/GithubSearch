@@ -312,6 +312,7 @@ enum SearchDateText {
 - 검색 후 앱을 완전히 종료하고 다시 열어도 최근 검색어가 같다 (S16, R5)
 - 같은 검색어를 다시 제출하면 결과 영역이 새로 시작한다 (S10) — 임시 화면에서는 검색어 표시가 유지되는 것만 확인하고, 실제 동작은 짝 문서 5단계에서 확인한다
 - `취소`를 누르면 키보드가 내려가고 최근 검색 모드가 된다 (S14)
+- 최근 검색어·자동완성 후보를 선택하거나 앞뒤 공백이 있는 검색어를 제출한 직후, 결과 영역이 풀리지 않고 유지된다 (S9 예외)
 
 ## 9. 빌드·테스트 명령
 ```bash
@@ -378,3 +379,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-08 | 자동완성 입력의 앞뒤 공백 제거를 UseCase 책임으로 명시(4절 `suggestions(for:)` 주석, 8절 Domain 자동완성 항목). 1단계 평가 지적 반영 |
 | 2026-12-08 | Data Repository 이름을 `DefaultsRecentSearchRepository`로 변경(3절 점검 grep, 4·7·8·10절) |
 | 2026-12-08 | `SearchViewModel`을 State/Action(`send`) 형태와 `ObservableObject` + `@Published`로 변경, 검색창 입력 Action `.queryChanged` 추가(2·6·8절) |
+| 2026-12-09 | 8절 사람 확인에 "선택·공백 포함 제출 직후 결과 영역 유지(S9 예외)" 추가. 3단계 평가 지적 반영 |
