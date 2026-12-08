@@ -126,7 +126,7 @@ protocol RecentSearchUseCase {
     /// 대소문자 무시로 같은 검색어를 지운다
     func delete(keyword: String)
     func deleteAll()
-    /// 입력을 포함하는 최근 검색어, 대소문자 무시, 날짜 내림차순
+    /// 입력(앞뒤 공백 제거)을 포함하는 최근 검색어, 대소문자 무시, 날짜 내림차순. 공백뿐인 입력은 빈 목록
     func suggestions(for input: String) -> [RecentSearch]
 }
 ```
@@ -268,7 +268,7 @@ enum SearchDateText {
 - 11번째 추가 시 가장 오래된 항목이 지워진다 (S7)
 - 삭제는 해당 항목만 지운다(대소문자 무시) (S11)
 - 전체 삭제 후 빈 목록 (S12)
-- 자동완성: 후보는 최근 검색어 중에서만 나온다, 포함 일치, 대소문자 무시, 날짜 내림차순, 일치 없으면 빈 목록 (S3)
+- 자동완성: 후보는 최근 검색어 중에서만 나온다, 포함 일치, 대소문자 무시, 날짜 내림차순, 일치 없으면 빈 목록, 입력의 앞뒤 공백 무시, 공백뿐인 입력은 빈 목록 (S3)
 - Repository 저장이 반영되지 않아도(저장 실패를 흉내 내는 Fake) 앱 실행 중 목록에는 추가·삭제가 반영된다 (오류 정책)
 - 변경 내용이 Repository에 저장된다 (S11, S12, S16)
 
@@ -364,3 +364,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-08 | 17.0에 가장 가까운 설치 런타임이 17.2이므로 추가 확인 시뮬레이터를 iOS 17.4에서 iOS 17.2(iPhone 15 Pro)로 변경 |
 | 2026-12-08 | `docs/requirements/`가 저장소에서 제외되어 요구사항 원문·예시 이미지 링크를 일반 텍스트(경로 표기)로 변경 |
 | 2026-12-08 | 7절 격리 기준 변경: Domain·Data는 `nonisolated`, Presentation·App은 MainActor. 이유: Domain이 실행 맥락(UI 액터)에 의존하지 않도록(Clean Architecture). 테스트 격리 문장도 MainActor 타입을 다루는 스위트로 한정 |
+| 2026-12-08 | 자동완성 입력의 앞뒤 공백 제거를 UseCase 책임으로 명시(4절 `suggestions(for:)` 주석, 8절 Domain 자동완성 항목). 1단계 평가 지적 반영 |
