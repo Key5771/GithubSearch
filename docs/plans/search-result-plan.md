@@ -342,7 +342,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 
 | 단계 | 작업 | 확인 기준 | 상태 |
 |---|---|---|---|
-| 1 | (나) Xcode에서 Swift Package 추가(테스트 타깃에는 연결하지 않는다): Alamofire(`https://github.com/Alamofire/Alamofire`, Exact Version 5.12.2), Kingfisher(`https://github.com/onevcat/Kingfisher.git`, Exact Version 8.17.1), 둘 다 `GithubSearch` 앱 타깃에만 연결 | `project.pbxproj`에 두 패키지 참조(`kind = exactVersion`, 위 버전)와 앱 타깃 연결이 있다, 빌드 성공, 새 경고 없음(7절 "구현 단계에서 확인") | 대기 |
+| 1 | (나) Xcode에서 Swift Package 추가(테스트 타깃에는 연결하지 않는다): Alamofire(`https://github.com/Alamofire/Alamofire`, Exact Version 5.12.2), Kingfisher(`https://github.com/onevcat/Kingfisher.git`, Exact Version 8.17.1), 둘 다 `GithubSearch` 앱 타깃에만 연결 | `project.pbxproj`에 두 패키지 참조(`kind = exactVersion`, 위 버전)와 앱 타깃 연결이 있다, 빌드 성공, 새 경고 없음(7절 "구현 단계에서 확인") | 완료 |
 | 2 | Domain: `GitHubRepo`, `GitHubRepoPage`, `SearchError`, `SearchPolicy`, `SearchRepository`, `SearchRepositoriesUseCase` 선언 → 8절 Domain 테스트 작성(실패 확인) → `DefaultSearchRepositoriesUseCase` 구현 | Domain 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
 | 3 | Data: 8절 Data 테스트 작성(실패 확인) → DTO, `GitHubSearchRepository` 구현 | Data 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
 | 4 | Presentation: `SearchResultPhase`, `NextPageState`, `SearchResultViewModel`, `SearchErrorMessage` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
