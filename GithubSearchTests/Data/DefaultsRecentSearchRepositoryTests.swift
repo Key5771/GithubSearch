@@ -7,6 +7,7 @@
 
 import Foundation
 import Testing
+
 @testable import GithubSearch
 
 /// 테스트마다 새 인스턴스가 만들어지므로, 테스트마다 별도 UserDefaults suite를 쓰고 끝나면 지운다.

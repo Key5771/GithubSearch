@@ -6,6 +6,7 @@
 //
 
 import Foundation
+
 @testable import GithubSearch
 
 /// 메모리에 저장하는 RecentSearchRepository.
