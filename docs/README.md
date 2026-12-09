@@ -31,3 +31,4 @@ AI 결과를 어떻게 검토하고 무엇을 직접 결정했는지를 중심�
 | 04 | 검색 화면 3단계: Presentation (ViewModel·날짜 표시) | [04-step3-search-presentation.md](prompts/04-step3-search-presentation.md) |
 | 05 | 검색 화면 4단계: View·App 조립·템플릿 정리 | [05-step4-search-view-assembly.md](prompts/05-step4-search-view-assembly.md) |
 | 06 | 검색 결과 1단계: Alamofire·Kingfisher 패키지 추가 | [06-result-step1-add-packages.md](prompts/06-result-step1-add-packages.md) |
+| 07 | 검색 결과 2단계: Domain 계약·UseCase | [07-result-step2-domain.md](prompts/07-result-step2-domain.md) |
