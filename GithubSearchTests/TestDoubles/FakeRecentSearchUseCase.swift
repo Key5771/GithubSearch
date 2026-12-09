@@ -6,6 +6,7 @@
 //
 
 import Foundation
+
 @testable import GithubSearch
 
 /// RecentSearchUseCase 대체. 호출을 기록하고, 지금 가진 목록을 돌려준다.
