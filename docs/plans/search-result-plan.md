@@ -49,8 +49,8 @@ Endpoint (원문): `[GET] https://api.github.com/search/repositories?q={keyword}
 | 항목 | 결정 | 이유 |
 |---|---|---|
 | 아키텍처 | 짝 문서와 같다 (MVVM + Clean) | 사용자 결정. `SearchRepositoriesUseCase`는 Repository 호출을 전달하는 얇은 계층이지만 구조 일관성을 위해 둔다 |
-| 네트워크 | Alamofire 5.x (Swift Package Manager, Up to Next Major) | 사용자 결정(기본 사용 라이브러리) |
-| 썸네일 이미지 | Kingfisher 8.x (Swift Package Manager, Up to Next Major) | 사용자 결정. 스크롤 중 이미지 캐시 |
+| 네트워크 | Alamofire 5.12.2 (Swift Package Manager, Exact Version) | 사용자 결정(기본 사용 라이브러리). 버전을 고정해 빌드 결과가 패키지 갱신에 좌우되지 않게 한다 |
+| 썸네일 이미지 | Kingfisher 8.17.1 (Swift Package Manager, Exact Version) | 사용자 결정. 스크롤 중 이미지 캐시. 버전 고정 이유는 네트워크와 같다 |
 | WebView | WebKit의 웹 뷰를 SwiftUI로 감싸 화면 전환(push)으로 연다. 화면 제목은 저장소 `name` | 요구사항이 WebView를 지정한다 |
 | 페이지 크기 | API 기본값(한 페이지 30개)을 쓴다. 요청에 `q`, `page` 외 파라미터를 넣지 않는다 | 요구사항 Endpoint 원문을 그대로 따른다 |
 | 다음 페이지 요청 시점 | 불러온 목록의 끝에서 10번째 이내 항목이 화면에 나타날 때 | 사용자 결정. "Scroll 중간에 미리 호출"의 기준 |
@@ -342,7 +342,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 
 | 단계 | 작업 | 확인 기준 | 상태 |
 |---|---|---|---|
-| 1 | (나) Xcode에서 Swift Package 추가(테스트 타깃에는 연결하지 않는다): Alamofire(`https://github.com/Alamofire/Alamofire`, Up to Next Major 5.x), Kingfisher(`https://github.com/onevcat/Kingfisher`, Up to Next Major 8.x), 둘 다 `GithubSearch` 앱 타깃에만 연결 | `project.pbxproj`에 두 패키지 참조와 앱 타깃 연결이 있다, 빌드 성공, 새 경고 없음(7절 "구현 단계에서 확인") | 대기 |
+| 1 | (나) Xcode에서 Swift Package 추가(테스트 타깃에는 연결하지 않는다): Alamofire(`https://github.com/Alamofire/Alamofire`, Exact Version 5.12.2), Kingfisher(`https://github.com/onevcat/Kingfisher.git`, Exact Version 8.17.1), 둘 다 `GithubSearch` 앱 타깃에만 연결 | `project.pbxproj`에 두 패키지 참조(`kind = exactVersion`, 위 버전)와 앱 타깃 연결이 있다, 빌드 성공, 새 경고 없음(7절 "구현 단계에서 확인") | 완료 |
 | 2 | Domain: `GitHubRepo`, `GitHubRepoPage`, `SearchError`, `SearchPolicy`, `SearchRepository`, `SearchRepositoriesUseCase` 선언 → 8절 Domain 테스트 작성(실패 확인) → `DefaultSearchRepositoriesUseCase` 구현 | Domain 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
 | 3 | Data: 8절 Data 테스트 작성(실패 확인) → DTO, `GitHubSearchRepository` 구현 | Data 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
 | 4 | Presentation: `SearchResultPhase`, `NextPageState`, `SearchResultViewModel`, `SearchErrorMessage` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
@@ -386,3 +386,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-08 | 17.0에 가장 가까운 설치 런타임이 17.2이므로 추가 확인 시뮬레이터를 iOS 17.4에서 iOS 17.2(iPhone 15 Pro)로 변경 |
 | 2026-12-08 | `docs/requirements/`가 저장소에서 제외되어 요구사항 원문·예시 이미지 링크를 일반 텍스트(경로 표기)로 변경 |
 | 2026-12-08 | 7절 격리 기준 변경: Domain·Data는 `nonisolated`, Presentation·App은 MainActor. 이유: Domain이 실행 맥락(UI 액터)에 의존하지 않도록(Clean Architecture). 테스트 격리 문장도 MainActor 타입을 다루는 스위트로 한정 |
+| 2026-12-09 | 패키지 버전 규칙 변경: Alamofire·Kingfisher를 Up to Next Major(5.x, 8.x)에서 Exact Version(5.12.2, 8.17.1)으로 고정(2절, 10절 1단계) |
