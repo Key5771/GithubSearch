@@ -61,6 +61,7 @@
 | 외부 라이브러리 | 이 문서 범위에서는 쓰지 않는다 (Alamofire·Kingfisher는 짝 문서에서 추가) | 최근 검색어·자동완성은 Foundation·SwiftUI로 충분하다 |
 | 테스트 | Swift Testing (`GithubSearchTests` 타깃) | 프로젝트에 이미 구성돼 있다 |
 | 상태 관리 | `SearchViewModel`은 `State` + `Action`(`send`) 단방향, `ObservableObject` + `@Published` | 사용자 결정 |
+| 시스템 문구 언어 | 개발 지역(`developmentRegion`)을 `ko`로 두고 현지화 폴더(`.lproj`, String Catalog)는 두지 않는다 | 사용자 결정. 검색창 `취소` 같은 시스템 버튼 문구를 기기 언어와 관계없이 예시 이미지와 같은 한국어로 보이게 한다. 현지화 리소스(예: `en`)를 추가하면 그 언어 기기에서 시스템 문구가 바뀌므로 다시 확인한다 |
 
 ### 이름 규칙
 - 프로젝트 `GithubSearch`, 앱 타깃 `GithubSearch`, 단위 테스트 타깃 `GithubSearchTests`, 스킴 `GithubSearch`.
@@ -299,6 +300,7 @@ enum SearchDateText {
 - 제출·선택 후 `recentSearches`가 UseCase가 돌려주는 최신 목록과 같다 (S13). 정렬·맨 앞 추가 정책은 Domain 테스트에서만 확인한다
 - 최근 검색어·자동완성 후보 선택 시 `query`가 그 검색어이고 `.result`, 저장 요청 (S8)
 - 결과 모드에서 `query`를 바꾸면 `.result`가 아니고, 원래 값으로 되돌려도 `.result`가 아니다 (S9)
+- 제출·선택 직후 같은 `query`가 다시 들어와도 `.result`가 유지된다 (S9 예외)
 - 삭제·전체 삭제 후 `recentSearches`가 UseCase가 돌려주는 최신 목록과 같다 (S11, S12)
 - 저장·삭제 후 `suggestions`가 UseCase가 돌려주는 최신 후보와 같다 (S13)
 - 앞뒤 공백이 있는 검색어를 제출하면 `query`가 공백 제거한 값이 된다 (S5)
@@ -338,7 +340,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 1 | Domain: `RecentSearch`, `RecentSearchRepository`, `RecentSearchUseCase` 선언 → 8절 Domain 테스트 작성(실패 확인) → `DefaultRecentSearchUseCase` 구현 | Domain 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 2 | Data: 8절 Data 테스트 작성(실패 확인) → `DefaultsRecentSearchRepository` 구현 | Data 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 3 | Presentation: `SearchMode`, `SearchViewModel`, `SearchDateText` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
-| 4 | 검색 화면 View(5절 구성, 결과 모드는 임시 화면), App에서 의존성 조립, 템플릿 `ContentView` 대체, `@main` 파일을 `App/`으로 이동, 템플릿 단위 테스트 파일 삭제 | 빌드 성공, 전체 단위 테스트 통과, 빌드 경고 없음, 3절 점검 통과, iOS 17.2 시뮬레이터에서도 단위 테스트 통과, 8절 "사람이 시뮬레이터에서 확인" 항목을 두 시뮬레이터에서 (나)가 확인 | 대기 |
+| 4 | 검색 화면 View(5절 구성, 결과 모드는 임시 화면), App에서 의존성 조립, 템플릿 `ContentView` 대체, `@main` 파일을 `App/`으로 이동, 템플릿 단위 테스트 파일 삭제 | 빌드 성공, 전체 단위 테스트 통과, 빌드 경고 없음, 3절 점검 통과, iOS 17.2 시뮬레이터에서도 단위 테스트 통과, 8절 "사람이 시뮬레이터에서 확인" 항목을 두 시뮬레이터에서 (나)가 확인 | 완료 |
 
 ## 부록
 
@@ -380,3 +382,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-08 | Data Repository 이름을 `DefaultsRecentSearchRepository`로 변경(3절 점검 grep, 4·7·8·10절) |
 | 2026-12-08 | `SearchViewModel`을 State/Action(`send`) 형태와 `ObservableObject` + `@Published`로 변경, 검색창 입력 Action `.queryChanged` 추가(2·6·8절) |
 | 2026-12-09 | 8절 사람 확인에 "선택·공백 포함 제출 직후 결과 영역 유지(S9 예외)" 추가. 3단계 평가 지적 반영 |
+| 2026-12-09 | 2절에 시스템 문구 언어(개발 지역 `ko`) 결정 추가, 8절 Presentation에 "제출·선택 직후 같은 `query` 재입력 시 `.result` 유지(S9 예외)" 추가. 4단계 평가 지적 반영 |

@@ -259,7 +259,7 @@ struct SearchViewModelTests {
         #expect(sut.state.mode == .autocomplete)
     }
 
-    // 계획 6절 S9 예외, 8절 사람 확인 "앞뒤 공백이 있는 검색어를 제출한 직후 결과 영역이 유지된다"
+    // AC1-30, 계획 8절 "제출·선택 직후 같은 query가 다시 들어와도 .result가 유지된다" (S9 예외): 공백 포함 제출
     // 검색창이 제출로 바뀐 query와 같은 값을 다시 보내도 사용자가 바꾼 것이 아니므로 결과 모드를 유지한다
     @Test func query_sameValueAfterTrimmedSubmit_keepsResult() throws {
         let (sut, _) = makeSUT()
@@ -275,7 +275,7 @@ struct SearchViewModelTests {
         #expect(sut.state.query == "swift")
     }
 
-    // 계획 6절 S9 예외, 8절 사람 확인 "자동완성 후보를 선택한 직후 결과 영역이 유지된다"
+    // AC1-30, 계획 8절 "제출·선택 직후 같은 query가 다시 들어와도 .result가 유지된다" (S9 예외): 자동완성 선택
     @Test func query_sameValueAfterSelect_keepsResult() throws {
         let (sut, _) = makeSUT()
         sut.send(.onAppear)
