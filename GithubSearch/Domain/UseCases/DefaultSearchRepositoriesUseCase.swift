@@ -16,7 +16,6 @@ nonisolated final class DefaultSearchRepositoriesUseCase: SearchRepositoriesUseC
     }
 
     func execute(keyword: String, page: Int) async throws -> GitHubRepoPage {
-        // TODO(구현): repository에 keyword·page를 그대로 넘기고, 결과와 오류(취소 포함)를 그대로 전달한다
-        GitHubRepoPage(totalCount: 0, items: [])
+        try await repository.search(keyword: keyword, page: page)
     }
 }
