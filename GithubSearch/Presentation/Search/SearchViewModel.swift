@@ -46,6 +46,7 @@ final class SearchViewModel: ObservableObject {
             state.recentSearches = useCase.recentSearches()
 
         case .queryChanged(let query):
+            guard query != state.query else { return }
             // 검색창 텍스트는 입력한 그대로 둔다. 공백 제거는 모드 판정과 제출에서만 한다 (S2, S3, S5, S9)
             var newState = state
             newState.query = query
