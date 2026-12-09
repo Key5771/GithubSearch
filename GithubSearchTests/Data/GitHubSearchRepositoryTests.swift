@@ -11,8 +11,9 @@ import Testing
 @testable import GithubSearch
 
 /// Repository와 GitHubAPIClient를 함께 검증한다. HTTP 응답은 `StubURLProtocol`로 대체한다.
-/// `StubURLProtocol`의 정적 상태를 공유하므로 순서대로 실행한다
-@Suite(.serialized)
+/// `StubURLProtocol`의 정적 상태를 공유하므로 순서대로 실행한다.
+/// 취소 전파가 고장 나면 취소 테스트가 끝나지 않으므로 시간 제한을 둔다
+@Suite(.serialized, .timeLimit(.minutes(1)))
 struct GitHubSearchRepositoryTests {
 
     // MARK: - Helpers
@@ -152,6 +153,8 @@ struct GitHubSearchRepositoryTests {
         "",                          // 키 없음
         #","avatar_url":null"#,      // null
         #","avatar_url":"""#,        // 빈 문자열
+        #","avatar_url":"not a url""#,                         // URL 형태가 아님
+        #","avatar_url":"avatars.githubusercontent.com/u/1""#, // scheme·host 없는 상대 주소
     ])
     func search_whenAvatarURLMissingOrInvalid_mapsToNilAndKeepsItem(ownerExtra: String) async throws {
         let item = itemJSON(id: 1, name: "swift", login: "apple", ownerExtra: ownerExtra, htmlURL: #""https://github.com/apple/swift""#)
@@ -166,14 +169,21 @@ struct GitHubSearchRepositoryTests {
         #expect(repo.ownerLogin == "apple")
     }
 
-    // AC2-22, 계획 8절 "html_url이 잘못된 항목은 빠진다"
-    @Test func search_whenHTMLURLInvalid_dropsOnlyThatItem() async throws {
+    // AC2-22, 계획 8절 "html_url이 잘못된 항목은 빠진다" (http·https scheme과 host가 있는 절대 URL만 받는다)
+    @Test(arguments: [
+        #""""#,                            // 빈 문자열
+        "null",                            // null
+        #""not a url""#,                   // URL 형태가 아님
+        #""github.com/someone/broken""#,   // scheme·host 없는 상대 주소
+        #""ftp://github.com/someone/broken""#, // 웹 화면으로 열 수 없는 scheme
+    ])
+    func search_whenHTMLURLInvalid_dropsOnlyThatItem(htmlURL: String) async throws {
         let invalid = itemJSON(
             id: 2,
             name: "broken",
             login: "someone",
             ownerExtra: #","avatar_url":"https://avatars.githubusercontent.com/u/2?v=4""#,
-            htmlURL: #""""#
+            htmlURL: htmlURL
         )
         let json = pageJSON(totalCount: 2, items: [validItemJSON(id: 1, name: "swift", login: "apple"), invalid])
         let sut = makeSUT(reply: ok(json))
@@ -206,6 +216,16 @@ struct GitHubSearchRepositoryTests {
         }
     }
 
+    // AC2-24, 계획 4절 오류 매핑 "작업 취소 없이 발생한 URLError.cancelled는 .network"
+    // 취소로 처리하면 ViewModel이 상태를 바꾸지 않아(P11) 로딩에서 멈출 수 있다
+    @Test func search_whenURLErrorCancelledWithoutTaskCancellation_throwsNetwork() async {
+        let sut = makeSUT(reply: .failure(.cancelled))
+
+        await #expect(throws: SearchError.network) {
+            _ = try await sut.search(keyword: "swift", page: 1)
+        }
+    }
+
     // AC2-26, 계획 8절 "500 → .server(statusCode: 500)" (그 밖의 2xx가 아닌 상태)
     @Test(arguments: [422, 500])
     func search_whenOtherNon2xxStatus_throwsServerWithStatusCode(statusCode: Int) async {
@@ -216,9 +236,25 @@ struct GitHubSearchRepositoryTests {
         }
     }
 
+    // AC2-25, AC2-26, 계획 4절 "2xx가 아닌 응답은 본문과 관계없이 오류" (본문이 결과 형태로 디코딩되더라도)
+    @Test(arguments: [(403, SearchError.rateLimited), (500, SearchError.server(statusCode: 500))])
+    func search_whenNon2xxStatusWithDecodableBody_throwsStatusError(statusCode: Int, expected: SearchError) async {
+        let body = Data(pageJSON(totalCount: 1, items: [validItemJSON()]).utf8)
+        let sut = makeSUT(reply: .http(statusCode: statusCode, body: body))
+
+        await #expect(throws: expected) {
+            _ = try await sut.search(keyword: "swift", page: 1)
+        }
+    }
+
     // AC2-26, 계획 8절 "해석 불가 본문 → .decoding"
-    @Test func search_when2xxBodyIsUnreadable_throwsDecoding() async {
-        let sut = makeSUT(reply: .http(statusCode: 200, body: Data("not json".utf8)))
+    @Test(arguments: [
+        "not json",                // JSON이 아님
+        "",                        // 빈 본문
+        #"{"items":[]}"#,          // 필수 키(total_count) 없음
+    ])
+    func search_when2xxBodyIsUnreadable_throwsDecoding(body: String) async {
+        let sut = makeSUT(reply: .http(statusCode: 200, body: Data(body.utf8)))
 
         await #expect(throws: SearchError.decoding) {
             _ = try await sut.search(keyword: "swift", page: 1)
