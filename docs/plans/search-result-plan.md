@@ -70,12 +70,12 @@ Endpoint (원문): `[GET] https://api.github.com/search/repositories?q={keyword}
 ```
 GithubSearch/
 ├── Domain/
-│   ├── Entities/        # GitHubRepo, GitHubRepoPage, SearchError
+│   ├── Entities/        # GitHubRepo, GitHubRepoPage, SearchError, SearchPolicy
 │   ├── Interfaces/      # SearchRepository
 │   └── UseCases/        # SearchRepositoriesUseCase
 ├── Data/
 │   ├── Network/         # GitHubAPI(엔드포인트 정의), GitHubAPIClient(Alamofire 요청 실행·오류 매핑)
-│   ├── DTOs/            # API 응답 형태
+│   ├── DTOs/            # SearchRepositoriesResponseDTO.swift: SearchRepositoriesResponseDTO, GitHubRepoDTO, GitHubOwnerDTO
 │   └── Repositories/    # SearchRepository 구현
 └── Presentation/
     ├── SearchResult/    # 결과 목록 View, SearchResultViewModel
@@ -154,15 +154,16 @@ protocol SearchRepositoriesUseCase {
   - 테스트는 `URLSessionConfiguration`의 `protocolClasses`로 HTTP 응답을 대체해 Repository와 클라이언트를 함께 검증한다.
 - 요청: `GET https://api.github.com/search/repositories`, 쿼리 `q={keyword}`, `page={page}`. 검색어는 URL 인코딩된다(공백·`+`·한글 포함).
 - 응답 매핑: `total_count → totalCount`, `items[].id → id`, `name → name`, `owner.login → ownerLogin`, `owner.avatar_url → avatarURL`, `html_url → htmlURL`.
+- "URL이다"는 `http`·`https` scheme과 host가 있는 절대 URL을 뜻한다. iOS 17 이상의 `URL(string:)`은 잘못된 문자를 인코딩해 `nil`을 거의 돌려주지 않으므로, 변환 결과의 scheme·host까지 확인한다.
 - `avatar_url`이 비었거나 URL이 아니면 `avatarURL`은 `nil`이다(썸네일 자리 표시).
 - `html_url`이 URL이 아닌 항목은 결과에서 뺀다. 화면 계층의 "항목이 비었다"는 판단은 이렇게 걸러낸 뒤의 `items` 기준이다.
 
 ### 오류 매핑
 | 상황 | `SearchError` | 화면 문구 |
 |---|---|---|
-| 연결 실패, 타임아웃, 오프라인 | `.network` | `네트워크 연결을 확인해 주세요.` |
+| 연결 실패, 타임아웃, 오프라인 (요청 작업이 취소되지 않았는데 온 `URLError.cancelled` 포함) | `.network` | `네트워크 연결을 확인해 주세요.` |
 | HTTP 403, 429 (403은 원인과 무관하게 모두 요청 한도로 취급하는 의도된 단순화) | `.rateLimited` | `요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.` |
-| 그 밖의 2xx가 아닌 상태 | `.server(statusCode:)` | `검색 결과를 불러오지 못했습니다.` |
+| 그 밖의 2xx가 아닌 상태 (본문이 결과 형태로 디코딩되더라도 오류) | `.server(statusCode:)` | `검색 결과를 불러오지 못했습니다.` |
 | 2xx지만 응답을 해석할 수 없음 | `.decoding` | `검색 결과를 불러오지 못했습니다.` |
 | 요청이 취소됨(ViewModel이 버려짐) | `SearchError`로 바꾸지 않고 취소를 그대로 전파한다. ViewModel은 상태를 바꾸지 않는다 | 없음 |
 
@@ -272,6 +273,7 @@ enum SearchErrorMessage {
 - ViewModel이 버려지면(새 제출, 결과 모드 이탈) 진행 중인 요청 작업은 취소된다(P11). 웹 화면 이동은 해당하지 않는다(P10). 취소는 오류로 표시하지 않는다.
 - 금지: `@preconcurrency import`, `nonisolated(unsafe)`, `@unchecked Sendable`, `DispatchQueue.main.async`, `Task.detached`로 경고를 피하는 것. 경고가 나면 원인을 보고한다.
 - 구현 단계에서 확인: Alamofire·Kingfisher가 이 설정(Swift 6 언어 모드, MainActor 기본 격리)에서 경고 없이 빌드되는지, `nonisolated` async 함수가 이 설정에서 어디서 실행되는지와 그에 따른 디코딩 위치.
+  - 확인 결과(3단계): 두 패키지 모두 경고 없이 빌드된다. `SWIFT_APPROACHABLE_CONCURRENCY = YES`로 `NonisolatedNonsendingByDefault`가 켜져 있어, `nonisolated` async 함수(`GitHubSearchRepository.search`, `GitHubAPIClient.request`)는 호출한 쪽의 실행 맥락에서 돈다(4단계 ViewModel에서 부르면 MainActor). JSON 디코딩은 Alamofire 직렬화 큐에서 일어나 메인 밖이고, DTO → Domain 변환(최대 30개)은 호출한 쪽에서 돈다. 비용이 작아 그대로 둔다.
 
 ### 테스트 타깃
 - 테스트 타깃(`GithubSearchTests`)에는 `SWIFT_DEFAULT_ACTOR_ISOLATION` 설정이 없어 기본 격리가 nonisolated다. 설정은 바꾸지 않는다.
@@ -289,9 +291,11 @@ enum SearchErrorMessage {
 - 요청이 `GET https://api.github.com/search/repositories`이고 쿼리가 `q`, `page`뿐이다
 - 공백·`+`·한글이 들어간 검색어가 `q`로 인코딩되어 전달되고, 가짜 응답 계층이 받은 요청 URL의 `q` 값을 디코딩하면 원래 검색어와 같다
 - 응답 필드가 `GitHubRepo`·`GitHubRepoPage`로 4절 매핑대로 바뀐다
-- `avatar_url`이 없거나 잘못되면 `avatarURL == nil`
-- `html_url`이 잘못된 항목은 빠진다
-- 오류 매핑: 연결 실패 → `.network`, 403·429 → `.rateLimited`, 500 → `.server(statusCode: 500)`, 해석 불가 본문 → `.decoding`
+- `avatar_url`이 없거나 잘못되면 `avatarURL == nil` (빈 문자열, `null`, URL 형태가 아님, 상대 주소)
+- `html_url`이 잘못된 항목은 빠진다 (빈 문자열, `null`, URL 형태가 아님, 상대 주소, http·https가 아닌 scheme)
+- 오류 매핑: 연결 실패 → `.network`, 403·429 → `.rateLimited`, 500 → `.server(statusCode: 500)`, 해석 불가 본문(JSON 아님, 빈 본문, 필수 키 없음) → `.decoding`
+- 2xx가 아닌 응답은 본문이 결과 형태로 디코딩되더라도 상태 코드 오류가 된다
+- 요청 작업이 취소되지 않았는데 온 `URLError.cancelled`는 `.network`다
 - 요청 작업이 취소되면 `SearchError`가 아닌 `CancellationError`로 끝난다
 
 ### Presentation — `SearchResultViewModel` (테스트 더블: `SearchRepositoriesUseCase`를 응답·오류·응답 시점을 정할 수 있는 Fake로 대체)
@@ -393,3 +397,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-08 | 7절 격리 기준 변경: Domain·Data는 `nonisolated`, Presentation·App은 MainActor. 이유: Domain이 실행 맥락(UI 액터)에 의존하지 않도록(Clean Architecture). 테스트 격리 문장도 MainActor 타입을 다루는 스위트로 한정 |
 | 2026-12-09 | 패키지 버전 규칙 변경: Alamofire·Kingfisher를 Up to Next Major(5.x, 8.x)에서 Exact Version(5.12.2, 8.17.1)으로 고정(2절, 10절 1단계) |
 | 2026-12-09 | API 호출을 Repository에서 분리: `Data/Network/`에 `GitHubAPI`(엔드포인트), `GitHubAPIClient`(요청 실행·오류 매핑) 추가, Repository는 `init(client:)`로 클라이언트 주입(3·4·7·8·10절). 사용자 결정 |
+| 2026-12-10 | 3단계 평가 반영: URL 판단 기준(http·https scheme과 host가 있는 절대 URL), 2xx가 아닌 응답은 본문과 무관하게 오류, 작업 취소 없는 `URLError.cancelled`는 `.network`(4절), 7절 "구현 단계에서 확인" 결과 기록, 8절 Data 테스트 경계 추가, 3절 트리에 `SearchPolicy`·DTO 이름 추가 |
