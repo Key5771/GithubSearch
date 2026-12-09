@@ -187,11 +187,12 @@
 				};
 			};
 			buildConfigurationList = EA326F4830C6E37D00E622F0 /* Build configuration list for PBXProject "GithubSearch" */;
-			developmentRegion = en;
+			developmentRegion = ko;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
 				Base,
+				ko,
 			);
 			mainGroup = EA326F4430C6E37D00E622F0;
 			minimizedProjectReferenceProxies = 1;

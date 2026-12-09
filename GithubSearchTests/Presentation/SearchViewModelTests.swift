@@ -259,6 +259,37 @@ struct SearchViewModelTests {
         #expect(sut.state.mode == .autocomplete)
     }
 
+    // AC1-30, 계획 8절 "제출·선택 직후 같은 query가 다시 들어와도 .result가 유지된다" (S9 예외): 공백 포함 제출
+    // 검색창이 제출로 바뀐 query와 같은 값을 다시 보내도 사용자가 바꾼 것이 아니므로 결과 모드를 유지한다
+    @Test func query_sameValueAfterTrimmedSubmit_keepsResult() throws {
+        let (sut, _) = makeSUT()
+        sut.send(.onAppear)
+        sut.send(.queryChanged("  swift  "))
+        sut.send(.submit)
+        let submitted = try #require(submission(sut.state.mode)) // Given: "swift" 결과 모드
+        try #require(sut.state.query == "swift")
+
+        sut.send(.queryChanged("swift"))
+
+        #expect(sut.state.mode == .result(submitted))
+        #expect(sut.state.query == "swift")
+    }
+
+    // AC1-30, 계획 8절 "제출·선택 직후 같은 query가 다시 들어와도 .result가 유지된다" (S9 예외): 자동완성 선택
+    @Test func query_sameValueAfterSelect_keepsResult() throws {
+        let (sut, _) = makeSUT()
+        sut.send(.onAppear)
+        sut.send(.queryChanged("swi"))
+        sut.send(.select(keyword: "SwiftUI"))
+        let selected = try #require(submission(sut.state.mode)) // Given: "SwiftUI" 결과 모드
+        try #require(sut.state.query == "SwiftUI")
+
+        sut.send(.queryChanged("SwiftUI"))
+
+        #expect(sut.state.mode == .result(selected))
+        #expect(sut.state.query == "SwiftUI")
+    }
+
     // AC1-19, 계획 8절 "결과 모드에서 입력을 바꿔 자동완성 후보를 선택하면 그 후보 검색어의 .result가 된다"
     @Test func select_suggestionAfterChangingQueryInResultMode_showsResultForSuggestion() throws {
         let (sut, _) = makeSUT()
