@@ -74,7 +74,7 @@ GithubSearch/
 │   ├── Interfaces/      # SearchRepository
 │   └── UseCases/        # SearchRepositoriesUseCase
 ├── Data/
-│   ├── Network/         # Alamofire 기반 요청·응답 처리
+│   ├── Network/         # GitHubAPI(엔드포인트 정의), GitHubAPIClient(Alamofire 요청 실행·오류 매핑)
 │   ├── DTOs/            # API 응답 형태
 │   └── Repositories/    # SearchRepository 구현
 └── Presentation/
@@ -147,6 +147,11 @@ protocol SearchRepositoriesUseCase {
 
 ### Data
 - `GitHubSearchRepository`는 `SearchRepository`를 따르며, 생성자로 네트워크 의존을 받아, 테스트가 실제 네트워크 없이 HTTP 응답을 대체할 수 있게 한다. 테스트 타깃은 Alamofire·Kingfisher를 import하지 않으므로, 이 생성자는 테스트가 Foundation 타입만으로 가짜 응답을 넣을 수 있는 형태여야 한다.
+- API 호출은 Repository와 분리해 `Data/Network/`에 둔다.
+  - `GitHubAPI`: 엔드포인트 정의(경로·메서드·쿼리). API가 늘면 여기에 추가한다.
+  - `GitHubAPIClient`: `init(configuration: URLSessionConfiguration)`로 Alamofire `Session`을 만들고, `GitHubAPI` 요청을 실행·디코딩한다. 네트워크 오류의 `SearchError` 매핑과 취소 전파를 맡는다.
+  - `GitHubSearchRepository`: `init(client: GitHubAPIClient)`로 클라이언트를 받아 요청하고, DTO를 `GitHubRepoPage`로 매핑한다(항목 제외·`nil` 처리).
+  - 테스트는 `URLSessionConfiguration`의 `protocolClasses`로 HTTP 응답을 대체해 Repository와 클라이언트를 함께 검증한다.
 - 요청: `GET https://api.github.com/search/repositories`, 쿼리 `q={keyword}`, `page={page}`. 검색어는 URL 인코딩된다(공백·`+`·한글 포함).
 - 응답 매핑: `total_count → totalCount`, `items[].id → id`, `name → name`, `owner.login → ownerLogin`, `owner.avatar_url → avatarURL`, `html_url → htmlURL`.
 - `avatar_url`이 비었거나 URL이 아니면 `avatarURL`은 `nil`이다(썸네일 자리 표시).
@@ -257,7 +262,7 @@ enum SearchErrorMessage {
 | 계층 | 격리 | 이유 |
 |---|---|---|
 | Domain (`GitHubRepo`, `GitHubRepoPage`, `SearchError`, `SearchPolicy`, `SearchRepository`, `SearchRepositoriesUseCase`, `DefaultSearchRepositoriesUseCase`) | `nonisolated` | Domain은 실행 맥락(UI 액터)에 의존하지 않는다 |
-| Data (DTO, `GitHubSearchRepository`, 네트워크 처리) | `nonisolated` | `nonisolated` 프로토콜인 `SearchRepository`를 따르고, 응답을 MainActor 밖에서 디코딩할 수 있어야 한다 |
+| Data (DTO, `GitHubAPI`, `GitHubAPIClient`, `GitHubSearchRepository`) | `nonisolated` | `nonisolated` 프로토콜인 `SearchRepository`를 따르고, 응답을 MainActor 밖에서 디코딩할 수 있어야 한다 |
 | Presentation (`SearchResultViewModel`, View, `SearchErrorMessage`) | MainActor (기본 격리) | 화면 상태는 UI 액터에서 다룬다 |
 | App | MainActor (기본 격리) | |
 
@@ -280,7 +285,7 @@ enum SearchErrorMessage {
 - Repository의 `SearchError`를 그대로 던진다
 - Repository의 취소(`CancellationError`)를 `SearchError`로 바꾸지 않고 그대로 전파한다
 
-### Data — `GitHubSearchRepository` (테스트 더블: HTTP 응답을 가짜로 대체, 실제 네트워크 호출 없음)
+### Data — `GitHubSearchRepository` + `GitHubAPIClient` (테스트 더블: `URLProtocol`로 HTTP 응답을 가짜로 대체, 실제 네트워크 호출 없음)
 - 요청이 `GET https://api.github.com/search/repositories`이고 쿼리가 `q`, `page`뿐이다
 - 공백·`+`·한글이 들어간 검색어가 `q`로 인코딩되어 전달되고, 가짜 응답 계층이 받은 요청 URL의 `q` 값을 디코딩하면 원래 검색어와 같다
 - 응답 필드가 `GitHubRepo`·`GitHubRepoPage`로 4절 매핑대로 바뀐다
@@ -344,7 +349,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 |---|---|---|---|
 | 1 | (나) Xcode에서 Swift Package 추가(테스트 타깃에는 연결하지 않는다): Alamofire(`https://github.com/Alamofire/Alamofire`, Exact Version 5.12.2), Kingfisher(`https://github.com/onevcat/Kingfisher.git`, Exact Version 8.17.1), 둘 다 `GithubSearch` 앱 타깃에만 연결 | `project.pbxproj`에 두 패키지 참조(`kind = exactVersion`, 위 버전)와 앱 타깃 연결이 있다, 빌드 성공, 새 경고 없음(7절 "구현 단계에서 확인") | 완료 |
 | 2 | Domain: `GitHubRepo`, `GitHubRepoPage`, `SearchError`, `SearchPolicy`, `SearchRepository`, `SearchRepositoriesUseCase` 선언 → 8절 Domain 테스트 작성(실패 확인) → `DefaultSearchRepositoriesUseCase` 구현 | Domain 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
-| 3 | Data: 8절 Data 테스트 작성(실패 확인) → DTO, `GitHubSearchRepository` 구현 | Data 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
+| 3 | Data: 8절 Data 테스트 작성(실패 확인) → `GitHubAPI`, `GitHubAPIClient`, DTO, `GitHubSearchRepository` 구현 | Data 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
 | 4 | Presentation: `SearchResultPhase`, `NextPageState`, `SearchResultViewModel`, `SearchErrorMessage` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
 | 5 | 결과 화면 View(5절 구성, Kingfisher 썸네일), 저장소 웹 화면, 짝 문서 결과 모드 임시 화면 대체, App에서 의존성 조립 | 빌드 성공, 전체 단위 테스트 통과(짝 문서 테스트 포함), 빌드 경고 없음, 3절 점검 통과, iOS 17.2 시뮬레이터에서도 단위 테스트 통과, 8절 "사람이 시뮬레이터에서 확인" 항목을 두 시뮬레이터에서 (나)가 확인 | 대기 |
 
@@ -387,3 +392,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-08 | `docs/requirements/`가 저장소에서 제외되어 요구사항 원문·예시 이미지 링크를 일반 텍스트(경로 표기)로 변경 |
 | 2026-12-08 | 7절 격리 기준 변경: Domain·Data는 `nonisolated`, Presentation·App은 MainActor. 이유: Domain이 실행 맥락(UI 액터)에 의존하지 않도록(Clean Architecture). 테스트 격리 문장도 MainActor 타입을 다루는 스위트로 한정 |
 | 2026-12-09 | 패키지 버전 규칙 변경: Alamofire·Kingfisher를 Up to Next Major(5.x, 8.x)에서 Exact Version(5.12.2, 8.17.1)으로 고정(2절, 10절 1단계) |
+| 2026-12-09 | API 호출을 Repository에서 분리: `Data/Network/`에 `GitHubAPI`(엔드포인트), `GitHubAPIClient`(요청 실행·오류 매핑) 추가, Repository는 `init(client:)`로 클라이언트 주입(3·4·7·8·10절). 사용자 결정 |
