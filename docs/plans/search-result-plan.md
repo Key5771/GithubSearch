@@ -222,7 +222,8 @@ final class SearchResultViewModel: ObservableObject {
         case retryNextPage                    // 다음 페이지 다시 시도
     }
 
-    let keyword: String
+    private let keyword: String
+    private let useCase: SearchRepositoriesUseCase
     @Published private(set) var state: State
     private(set) var task: Task<Void, Never>? // 진행 중인(또는 마지막으로 시작한) 요청 작업
     var totalCountText: String { get }        // "{n}개 저장소", 지역 설정과 무관한 천 단위 쉼표
@@ -412,3 +413,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-09 | API 호출을 Repository에서 분리: `Data/Network/`에 `GitHubAPI`(엔드포인트), `GitHubAPIClient`(요청 실행·오류 매핑) 추가, Repository는 `init(client:)`로 클라이언트 주입(3·4·7·8·10절). 사용자 결정 |
 | 2026-12-10 | 3단계 평가 반영: URL 판단 기준(http·https scheme과 host가 있는 절대 URL), 2xx가 아닌 응답은 본문과 무관하게 오류, 작업 취소 없는 `URLError.cancelled`는 `.network`(4절), 7절 "구현 단계에서 확인" 결과 기록, 8절 Data 테스트 경계 추가, 3절 트리에 `SearchPolicy`·DTO 이름 추가 |
 | 2026-12-10 | `SearchResultViewModel`을 State/Action(`send`) 형태와 `ObservableObject` + `@Published`로 변경(짝 문서와 형태 통일, 2·6절), 요청 작업 `task` 노출과 `send` 안 즉시 상태 변화 규칙 추가(6절), Presentation 테스트 더블을 즉시 응답 Fake와 작업 완료 대기 방식으로 변경, P11 테스트를 "요청 작업이 취소됨"으로 변경(8절). 사용자 결정 |
+| 2026-12-10 | 4단계 평가 반영: `SearchResultViewModel`의 `keyword`를 외부에 노출하지 않음(6절 선언에 `private let keyword`, `private let useCase` 표기). 외부에서 읽는 곳이 없음. 사용자 결정 |
