@@ -33,3 +33,4 @@ AI 결과를 어떻게 검토하고 무엇을 직접 결정했는지를 중심�
 | 06 | 검색 결과 1단계: Alamofire·Kingfisher 패키지 추가 | [06-result-step1-add-packages.md](prompts/06-result-step1-add-packages.md) |
 | 07 | 검색 결과 2단계: Domain 계약·UseCase | [07-result-step2-domain.md](prompts/07-result-step2-domain.md) |
 | 08 | 검색 결과 3단계: Data (GitHub API 클라이언트·DTO·Repository) | [08-result-step3-data.md](prompts/08-result-step3-data.md) |
+| 09 | 검색 결과 4단계: Presentation (ViewModel·오류 문구) | [09-result-step4-presentation.md](prompts/09-result-step4-presentation.md) |
