@@ -175,6 +175,7 @@ struct SearchResultViewModelTests {
         #expect(sut.state.phase == .empty)
         #expect(sut.state.nextPageState == .exhausted)
         #expect(sut.state.items.isEmpty)
+        #expect(useCase.requests == [request(page: 1)])
     }
 
     // AC2-23, 계획 8절 "total_count가 0보다 커도 1페이지 items가 비어 있으면 .empty, .exhausted" (P3)
