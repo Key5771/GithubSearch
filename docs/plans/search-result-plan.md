@@ -368,7 +368,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 1 | (나) Xcode에서 Swift Package 추가(테스트 타깃에는 연결하지 않는다): Alamofire(`https://github.com/Alamofire/Alamofire`, Exact Version 5.12.2), Kingfisher(`https://github.com/onevcat/Kingfisher.git`, Exact Version 8.17.1), 둘 다 `GithubSearch` 앱 타깃에만 연결 | `project.pbxproj`에 두 패키지 참조(`kind = exactVersion`, 위 버전)와 앱 타깃 연결이 있다, 빌드 성공, 새 경고 없음(7절 "구현 단계에서 확인") | 완료 |
 | 2 | Domain: `GitHubRepo`, `GitHubRepoPage`, `SearchError`, `SearchPolicy`, `SearchRepository`, `SearchRepositoriesUseCase` 선언 → 8절 Domain 테스트 작성(실패 확인) → `DefaultSearchRepositoriesUseCase` 구현 | Domain 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 3 | Data: 8절 Data 테스트 작성(실패 확인) → `GitHubAPI`, `GitHubAPIClient`, DTO, `GitHubSearchRepository` 구현 | Data 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
-| 4 | Presentation: `SearchResultPhase`, `NextPageState`, `SearchResultViewModel`, `SearchErrorMessage` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 대기 |
+| 4 | Presentation: `SearchResultPhase`, `NextPageState`, `SearchResultViewModel`, `SearchErrorMessage` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 5 | 결과 화면 View(5절 구성, Kingfisher 썸네일), 저장소 웹 화면, 짝 문서 결과 모드 임시 화면 대체, App에서 의존성 조립 | 빌드 성공, 전체 단위 테스트 통과(짝 문서 테스트 포함), 빌드 경고 없음, 3절 점검 통과, iOS 17.2 시뮬레이터에서도 단위 테스트 통과, 8절 "사람이 시뮬레이터에서 확인" 항목을 두 시뮬레이터에서 (나)가 확인 | 대기 |
 
 ## 부록
