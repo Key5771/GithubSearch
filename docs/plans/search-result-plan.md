@@ -56,6 +56,7 @@ Endpoint (원문): `[GET] https://api.github.com/search/repositories?q={keyword}
 | 다음 페이지 요청 시점 | 불러온 목록의 끝에서 10번째 이내 항목이 화면에 나타날 때 | 사용자 결정. "Scroll 중간에 미리 호출"의 기준 |
 | 페이지 상한 | **요청에 성공한 페이지 수 × 30**이 `min(total_count, 1000)` 이상이면 더 요청하지 않는다. 걸러지거나 중복으로 빠진 항목 수와는 무관하다. 단, 걸러낸 뒤 항목이 하나도 없는 페이지는 종료로 본다(P8, 드문 경우를 위한 의도된 단순화) | GitHub 검색 API는 검색당 최대 1,000개 결과만 제공하고, 그 범위를 넘는 페이지 요청은 오류(422)가 된다 |
 | 천 단위 구분 | 기기 지역 설정과 무관하게 쉼표로 구분한다 | 예시 이미지와 같고, 테스트 결과가 기기 설정에 좌우되지 않는다 |
+| 상태 관리 | `SearchResultViewModel`은 `State` + `Action`(`send`) 단방향, `ObservableObject` + `@Published`. 짝 문서 `SearchViewModel`과 같은 형태 | 사용자 결정. 두 화면의 ViewModel 형태를 맞춘다 |
 | 오류 표시 | 안내 문구 + `다시 시도` 버튼. 첫 페이지 실패는 결과 영역, 다음 페이지 실패는 목록 하단. 이미 불러온 목록은 유지 | 사용자 결정 |
 | 테스트 | Swift Testing. Data 계층은 HTTP 응답을 가짜로 대체해 검증한다 | 실제 네트워크·요청 한도에 테스트가 좌우되지 않게 |
 
@@ -205,19 +206,29 @@ enum NextPageState: Equatable {
     case exhausted                // 더 불러올 것이 없음
 }
 
-@Observable
-final class SearchResultViewModel {
+@MainActor
+final class SearchResultViewModel: ObservableObject {
+    struct State: Equatable {
+        var phase: SearchResultPhase = .loading
+        var items: [GitHubRepo] = []
+        var totalCount: Int = 0
+        var nextPageState: NextPageState = .idle
+    }
+
+    enum Action {
+        case onAppear                         // 결과 영역 표시
+        case itemAppeared(GitHubRepo)         // 항목이 화면에 나타남
+        case retry                            // 첫 페이지 다시 시도
+        case retryNextPage                    // 다음 페이지 다시 시도
+    }
+
     let keyword: String
-    private(set) var phase: SearchResultPhase
-    private(set) var items: [GitHubRepo]
-    private(set) var totalCount: Int
-    private(set) var nextPageState: NextPageState
+    @Published private(set) var state: State
+    private(set) var task: Task<Void, Never>? // 진행 중인(또는 마지막으로 시작한) 요청 작업
     var totalCountText: String { get }        // "{n}개 저장소", 지역 설정과 무관한 천 단위 쉼표
 
-    func onAppear()                           // 결과 영역 표시
-    func itemAppeared(_ repo: GitHubRepo)     // 항목이 화면에 나타남
-    func retry()                              // 첫 페이지 다시 시도
-    func retryNextPage()                      // 다음 페이지 다시 시도
+    init(keyword: String, useCase: SearchRepositoriesUseCase)
+    func send(_ action: Action)
 }
 
 // Presentation/Common: 오류 화면 문구 (4절 오류 매핑 표)
@@ -226,15 +237,17 @@ enum SearchErrorMessage {
 }
 ```
 - `SearchResultViewModel`은 검색어와 `SearchRepositoriesUseCase`를 생성자로 받는다. 제출 한 번에 하나가 만들어지고, 결과 영역을 떠나면(새 제출, 결과 모드 이탈) 버려진다.
+- `send`는 동기 함수다. 요청을 시작하는 동작은 `send` 안에서 바로 새 요청 작업을 `task`에 담는다. 테스트는 이 작업이 끝날 때까지 기다린 뒤 상태를 검사한다.
+- 동작에 따른 상태 변화(다음 페이지 요청·재시도 시 `nextPageState == .loading`, 첫 페이지 재시도 시 `phase == .loading`)와 중복 요청 방지 판단은 `send` 안에서 바로 일어난다. 응답 전에 같은 동작이 연달아 와도 요청은 한 번이다.
 - App이 "검색어 → `SearchResultViewModel`"을 만드는 수단을 검색 화면 View에 주입한다. 짝 문서의 `SearchViewModel` 생성자·상태는 바꾸지 않고, Presentation은 구체 UseCase·Repository를 생성하지 않는다.
 
 ### 사용자 동작
-| 동작 | 설명 |
-|---|---|
-| 결과 영역 표시 | 처음 표시될 때만 1페이지 요청 시작 |
-| 항목 표시 | 특정 항목(`GitHubRepo`)이 화면에 나타남 (다음 페이지 판단) |
-| 첫 페이지 다시 시도 | 첫 페이지 실패 화면의 `다시 시도`. 1페이지를 다시 요청 |
-| 다음 페이지 다시 시도 | 목록 하단의 `다시 시도`. 실패한 페이지를 다시 요청 |
+| 동작 | Action | 설명 |
+|---|---|---|
+| 결과 영역 표시 | `.onAppear` | 처음 표시될 때만 1페이지 요청 시작 |
+| 항목 표시 | `.itemAppeared(GitHubRepo)` | 특정 항목이 화면에 나타남 (다음 페이지 판단) |
+| 첫 페이지 다시 시도 | `.retry` | 첫 페이지 실패 화면의 `다시 시도`. 1페이지를 다시 요청 |
+| 다음 페이지 다시 시도 | `.retryNextPage` | 목록 하단의 `다시 시도`. 실패한 페이지를 다시 요청 |
 
 ### 동작 규칙
 - P0. 생성 직후 `phase == .loading`, `nextPageState == .idle`, `items`는 비어 있고 `totalCount == 0`이다. `phase == .loaded`가 되기 전에는 다음 페이지를 요청하지 않는다.
@@ -298,7 +311,7 @@ enum SearchErrorMessage {
 - 요청 작업이 취소되지 않았는데 온 `URLError.cancelled`는 `.network`다
 - 요청 작업이 취소되면 `SearchError`가 아닌 `CancellationError`로 끝난다
 
-### Presentation — `SearchResultViewModel` (테스트 더블: `SearchRepositoriesUseCase`를 응답·오류·응답 시점을 정할 수 있는 Fake로 대체)
+### Presentation — `SearchResultViewModel` (테스트 더블: `SearchRepositoriesUseCase`를 미리 정한 응답·오류를 요청 순서대로 즉시 돌려주는 Fake로 대체. 테스트는 ViewModel의 요청 작업(`task`)이 끝날 때까지 기다린 뒤 상태를 검사하며, 작업이 없으면 바로 검사해 시간 제한을 기다리지 않고 실패한다. 요청 시점의 상태는 Fake가 요청을 받은 순간 기록한다)
 - 표시 시 `.loading`이고 1페이지를 요청한다 (P1)
 - 표시가 두 번 일어나도 1페이지 요청은 한 번이고 상태가 유지된다 (P1)
 - 1페이지 성공 시 `.loaded`, `items`, `totalCount` (P2)
@@ -314,7 +327,7 @@ enum SearchErrorMessage {
 - 성공한 페이지 수 × 30이 `totalCount`에 닿거나, 1000에 닿거나, 빈 페이지가 오면 `.exhausted`이고 더 요청하지 않는다 (P8)
 - `totalCount`가 1000을 넘고 일부 항목이 걸러지거나 중복으로 빠져도 34페이지 성공 후 `.exhausted`이고 35페이지를 요청하지 않는다 (P8)
 - 받은 페이지가 모두 중복이면 항목 표시 없이 바로 다음 페이지를 요청하고 그동안 `.loading`이다, 그 요청이 실패하면 `.failed` (P8a)
-- 요청이 진행 중일 때 ViewModel의 마지막 참조가 해제되면, Fake가 그 요청의 취소를 관찰한다 (P11). "취소가 오류로 표시되지 않음"은 상태를 관찰할 ViewModel이 남지 않으므로 테스트하지 않고 사람 확인으로 둔다
+- 요청이 진행 중일 때 ViewModel의 마지막 참조가 해제되면, 그 요청 작업이 바로 취소된다 (P11). "취소가 오류로 표시되지 않음"은 상태를 관찰할 ViewModel이 남지 않으므로 테스트하지 않고 사람 확인으로 둔다
 - 다음 페이지 실패 시 `.failed`, `items` 유지, 자동 재요청 없음, 다시 시도 시 같은 페이지 요청 (P9)
 - `totalCountText`: 266714 → 고정 문자열 `266,714개 저장소`와 같다 (P13). 지역 설정과 무관하다는 점은 P13 규칙으로 두고 테스트로는 검증하지 않는다
 - `SearchErrorMessage`: 오류 종류별 문구가 4절 표와 같다 (P14)
@@ -398,3 +411,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-09 | 패키지 버전 규칙 변경: Alamofire·Kingfisher를 Up to Next Major(5.x, 8.x)에서 Exact Version(5.12.2, 8.17.1)으로 고정(2절, 10절 1단계) |
 | 2026-12-09 | API 호출을 Repository에서 분리: `Data/Network/`에 `GitHubAPI`(엔드포인트), `GitHubAPIClient`(요청 실행·오류 매핑) 추가, Repository는 `init(client:)`로 클라이언트 주입(3·4·7·8·10절). 사용자 결정 |
 | 2026-12-10 | 3단계 평가 반영: URL 판단 기준(http·https scheme과 host가 있는 절대 URL), 2xx가 아닌 응답은 본문과 무관하게 오류, 작업 취소 없는 `URLError.cancelled`는 `.network`(4절), 7절 "구현 단계에서 확인" 결과 기록, 8절 Data 테스트 경계 추가, 3절 트리에 `SearchPolicy`·DTO 이름 추가 |
+| 2026-12-10 | `SearchResultViewModel`을 State/Action(`send`) 형태와 `ObservableObject` + `@Published`로 변경(짝 문서와 형태 통일, 2·6절), 요청 작업 `task` 노출과 `send` 안 즉시 상태 변화 규칙 추가(6절), Presentation 테스트 더블을 즉시 응답 Fake와 작업 완료 대기 방식으로 변경, P11 테스트를 "요청 작업이 취소됨"으로 변경(8절). 사용자 결정 |
