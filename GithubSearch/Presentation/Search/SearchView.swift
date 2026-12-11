@@ -10,10 +10,14 @@ import SwiftUI
 /// 검색 화면 (계획 5절). 화면은 `send(_:)`로 동작을 보내고 `state`만 읽는다 (계획 6절).
 struct SearchView: View {
     @StateObject private var viewModel: SearchViewModel
-    @State private var isSearchPresented = false
+    private let resultViewModelFactory: SearchResultViewModelFactory
 
-    init(viewModel: @autoclosure @escaping () -> SearchViewModel) {
+    init(
+        viewModel: @autoclosure @escaping () -> SearchViewModel,
+        resultViewModelFactory: SearchResultViewModelFactory
+    ) {
         _viewModel = StateObject(wrappedValue: viewModel())
+        self.resultViewModelFactory = resultViewModelFactory
     }
 
     var body: some View {
@@ -22,18 +26,11 @@ struct SearchView: View {
                 .navigationTitle("Search")
                 .searchable(
                     text: queryBinding,
-                    isPresented: $isSearchPresented,
                     placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "저장소 검색"
                 )
                 .onSubmit(of: .search) {
                     viewModel.send(.submit)
-                }
-                .onChange(of: isSearchPresented) { _, isPresented in
-                    // 검색창의 `취소`: 시스템이 텍스트를 비우고 키보드를 내린 뒤 검색 상태를 끝낸다 (S14)
-                    if !isPresented {
-                        viewModel.send(.cancel)
-                    }
                 }
         }
         .onAppear {
@@ -58,9 +55,12 @@ struct SearchView: View {
         case .autocomplete:
             autocompleteList
         case .result(let submission):
-            // 임시 결과 화면: 짝 문서(search-result-plan.md) 5단계에서 실제 결과 목록으로 대체
-            SearchResultPlaceholder(keyword: submission.keyword)
-                .id(submission.id) // 같은 검색어 재제출도 새 화면으로 시작 (S10)
+            // 제출마다 결과 영역과 ViewModel을 새로 만든다 (S10).
+            // 팩토리 호출은 autoclosure 안에 두어 처음 만들 때 한 번만 실행되게 한다
+            SearchResultView(
+                viewModel: resultViewModelFactory.makeSearchResultViewModel(keyword: submission.keyword)
+            )
+            .id(submission.id)
         }
     }
 
@@ -142,21 +142,5 @@ private struct RecentSearchRow: View {
             .buttonStyle(.borderless)
             .accessibilityLabel("\(keyword) 삭제")
         }
-    }
-}
-
-/// 결과 모드 임시 화면: 제출한 검색어만 보여 준다 (계획 1절 경계)
-private struct SearchResultPlaceholder: View {
-    let keyword: String
-
-    var body: some View {
-        VStack(spacing: 8) {
-            Text(keyword)
-                .font(.title3.bold())
-            Text("검색 결과 영역 (요구사항 2에서 구현)")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

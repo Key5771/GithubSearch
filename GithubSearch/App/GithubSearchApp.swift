@@ -11,7 +11,10 @@ import SwiftUI
 struct GithubSearchApp: App {
     var body: some Scene {
         WindowGroup {
-            SearchView(viewModel: AppAssembly.makeSearchViewModel())
+            SearchView(
+                viewModel: AppAssembly.makeSearchViewModel(),
+                resultViewModelFactory: AppAssembly.makeSearchResultViewModelFactory()
+            )
         }
     }
 }
