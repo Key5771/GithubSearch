@@ -10,7 +10,6 @@ import SwiftUI
 /// 검색 화면 (계획 5절). 화면은 `send(_:)`로 동작을 보내고 `state`만 읽는다 (계획 6절).
 struct SearchView: View {
     @StateObject private var viewModel: SearchViewModel
-    @State private var isSearchPresented = false
     private let resultViewModelFactory: SearchResultViewModelFactory
 
     init(
@@ -27,18 +26,11 @@ struct SearchView: View {
                 .navigationTitle("Search")
                 .searchable(
                     text: queryBinding,
-                    isPresented: $isSearchPresented,
                     placement: .navigationBarDrawer(displayMode: .always),
                     prompt: "저장소 검색"
                 )
                 .onSubmit(of: .search) {
                     viewModel.send(.submit)
-                }
-                .onChange(of: isSearchPresented) { _, isPresented in
-                    // 검색창의 `취소`: 시스템이 텍스트를 비우고 키보드를 내린 뒤 검색 상태를 끝낸다 (S14)
-                    if !isPresented {
-                        viewModel.send(.cancel)
-                    }
                 }
         }
         .onAppear {

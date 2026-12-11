@@ -379,6 +379,23 @@ struct SearchViewModelTests {
         #expect(sut.state.mode == .recent)
     }
 
+    // AC1-11, AC1-03: 화면의 취소 경로. 화면은 `.cancel`을 보내지 않고,
+    // `취소`를 누르면 시스템이 검색창을 비워 `.queryChanged("")`가 온다 (계획 6절 `취소` 행, S14)
+    @Test func queryClearedInResultMode_showsRecentModeWithLatestSearches() throws {
+        let (sut, useCase) = makeSUT()
+        sut.send(.onAppear)
+        sut.send(.queryChanged("kotlin2"))
+        sut.send(.submit)
+        try #require(submission(sut.state.mode) != nil) // Given: 결과 모드
+
+        sut.send(.queryChanged(""))
+
+        #expect(sut.state.query == "")
+        #expect(sut.state.mode == .recent)
+        #expect(sut.state.recentSearches == useCase.recentSearches())
+        #expect(sut.state.recentSearches.first?.keyword == "kotlin2")
+    }
+
     private func trimmed(_ text: String) -> String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
