@@ -36,3 +36,4 @@ AI 결과를 어떻게 검토하고 무엇을 직접 결정했는지를 중심�
 | 09 | 검색 결과 4단계: Presentation (ViewModel·오류 문구) | [09-result-step4-presentation.md](prompts/09-result-step4-presentation.md) |
 | 10 | 검색 결과 5단계: 결과 화면 View·저장소 웹 화면·App 조립 | [10-result-step5-view-webview.md](prompts/10-result-step5-view-webview.md) |
 | 11 | 화면 이동·의존성 전달 구조 리팩토링 (Coordinator) | [11-navigation-coordinator.md](prompts/11-navigation-coordinator.md) |
+| 12 | 검색 결과 스크롤·검색어 선택 시 키보드 내림 | [12-dismiss-keyboard.md](prompts/12-dismiss-keyboard.md) |
