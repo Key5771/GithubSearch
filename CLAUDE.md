@@ -3,7 +3,7 @@
 GitHub 저장소 검색 iOS 앱(SwiftUI)입니다. 프로젝트 설명은 [README.md](README.md)
 
 ## 기준 문서
-- 구현 계획: [docs/plans/search-screen-plan.md](docs/plans/search-screen-plan.md)(검색 화면), [docs/plans/search-result-plan.md](docs/plans/search-result-plan.md)(검색 결과)
+- 구현 계획: [docs/plans/search-screen-plan.md](docs/plans/search-screen-plan.md)(검색 화면), [docs/plans/search-result-plan.md](docs/plans/search-result-plan.md)(검색 결과), [docs/plans/navigation-coordinator-plan.md](docs/plans/navigation-coordinator-plan.md)(화면 이동·의존성 전달 리팩토링)
 - 인수조건: 같은 폴더의 `*-ac.md`
 - 계획 문서가 코드와 이 파일보다 우선합니다. 계획과 다르게 만들어야 하면 멈추고 계획 수정을 제안합니다.
   - 사용자가 요청할 때만 계획 문서를 고칩니다.
