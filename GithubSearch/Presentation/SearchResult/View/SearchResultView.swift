@@ -83,6 +83,8 @@ struct SearchResultView: View {
             }
         }
         .listStyle(.plain)
+        // 목록 스크롤이 시작되면 키보드를 내린다. 검색 상태는 바뀌지 않는다 (키보드 내림 계획 K1, K2)
+        .scrollDismissesKeyboard(.immediately)
         .onChange(of: viewModel.state.nextPageState) { _, newState in
             if newState == .loading {
                 nextPageLoaderID += 1

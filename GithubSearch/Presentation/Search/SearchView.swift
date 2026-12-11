@@ -59,6 +59,13 @@ struct SearchView<Coordinator: SearchCoordinator>: View {
         }
     }
 
+    /// 최근 검색어·자동완성 후보 선택. 검색하면서 키보드를 내린다 (키보드 내림 계획 K4).
+    /// 검색창의 포커스만 해제하므로 검색어는 바뀌지 않는다. iOS 17에는 검색창 포커스를 다루는 SwiftUI API가 없어 응답자 해제를 보낸다
+    private func select(_ keyword: String) {
+        viewModel.send(.select(keyword: keyword))
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
     // MARK: - 최근 검색 모드
 
     private var recentList: some View {
@@ -69,7 +76,7 @@ struct SearchView<Coordinator: SearchCoordinator>: View {
                     ForEach(viewModel.state.recentSearches, id: \.keyword) { search in
                         RecentSearchRow(
                             keyword: search.keyword,
-                            onSelect: { viewModel.send(.select(keyword: search.keyword)) },
+                            onSelect: { select(search.keyword) },
                             onDelete: { viewModel.send(.delete(keyword: search.keyword)) }
                         )
                     }
@@ -96,7 +103,7 @@ struct SearchView<Coordinator: SearchCoordinator>: View {
     private var autocompleteList: some View {
         List(viewModel.state.suggestions, id: \.keyword) { search in
             Button {
-                viewModel.send(.select(keyword: search.keyword))
+                select(search.keyword)
             } label: {
                 HStack {
                     Text(search.keyword)
