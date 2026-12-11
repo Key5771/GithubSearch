@@ -71,7 +71,7 @@
 
 ```
 GithubSearch/
-├── App/                 # @main, 의존성 조립
+├── App/                 # @main, 의존성 조립(AppAssembly), AppCoordinator·AppRoute·ViewModel 팩토리(이동·의존성 전달 계획 3절)
 ├── Domain/
 │   ├── Entities/        # RecentSearch
 │   ├── Interfaces/      # Repository 프로토콜
@@ -79,9 +79,10 @@ GithubSearch/
 ├── Data/
 │   └── Persistence/     # UserDefaults 기반 RecentSearchRepository 구현
 └── Presentation/
-    ├── Search/          # 검색 화면 View, SearchViewModel
+    ├── Search/          # 검색 화면 View, SearchViewModel, SearchCoordinator(프로토콜)
     └── Common/          # 날짜 표시 형식 등 화면 공용
 GithubSearchTests/
+├── App/                 # AppCoordinator 테스트 (이동·의존성 전달 계획 8절)
 ├── Domain/
 ├── Data/
 ├── Presentation/
@@ -148,7 +149,7 @@ protocol RecentSearchUseCase {
 
 ## 5. 화면 구성과 전환
 
-화면은 하나(`Search`)이며 검색창 아래 영역이 모드에 따라 바뀐다. 배치와 모양은 예시 이미지 `docs/requirements/images/example-1.png`를 따른다.
+화면은 하나(`Search`)이며 검색창 아래 영역이 모드에 따라 바뀐다. 내비게이션 스택은 App이 구성하고 검색 화면은 그 첫 화면이다(이동·의존성 전달 계획 2절). 배치와 모양은 예시 이미지 `docs/requirements/images/example-1.png`를 따른다.
 
 | 영역 | 내용 |
 |---|---|
@@ -156,7 +157,7 @@ protocol RecentSearchUseCase {
 | 검색창 | 자리 표시 문구 `저장소 검색`. 검색창에 포커스가 있는 동안 `취소` 버튼이, 글자가 있는 동안 지우기 버튼이 보인다(예시 이미지 오른쪽) |
 | 최근 검색 모드 | 제목 `최근 검색`, 최근 검색어 목록(검색어 + 삭제 `×` 버튼), `전체삭제` 버튼. 날짜는 표시하지 않는다 (예시 이미지 왼쪽) |
 | 자동완성 모드 | 후보 목록. 행마다 왼쪽에 검색어, 오른쪽에 검색 날짜 `MM. dd.` 형식 (예: `03. 09.`) (예시 이미지 오른쪽) |
-| 결과 모드 | 결과 영역. 이 문서에서는 제출한 검색어를 보여 주는 임시 화면, 짝 문서에서 결과 목록으로 대체 |
+| 결과 모드 | 결과 영역. 짝 문서의 결과 목록이며, 검색 화면은 이 화면을 `SearchCoordinator`에서 받는다(이동·의존성 전달 계획 2절) |
 
 | 어디서 | 무엇을 하면 | 결과 |
 |---|---|---|
@@ -386,3 +387,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-09 | 2절에 시스템 문구 언어(개발 지역 `ko`) 결정 추가, 8절 Presentation에 "제출·선택 직후 같은 `query` 재입력 시 `.result` 유지(S9 예외)" 추가. 4단계 평가 지적 반영 |
 | 2026-12-11 | 결과 문서 5단계: 검색창이 활성인 채로 웹 화면을 push하면 시스템이 검색 상태를 끝내 `.cancel`이 가고 결과 모드가 풀리는 문제가 시뮬레이터에서 재현됨. 화면에서 검색 상태 종료 시 `.cancel`을 보내던 처리를 없애고, 취소는 검색어 비움(`.queryChanged("")`)으로 처리(6절 사용자 동작 표). `.cancel` 액션과 테스트는 유지. 사용자 결정 |
 | 2026-12-11 | 8절 Presentation 테스트에 "결과 모드에서 `query`가 `""`로 바뀌면 `.recent`, 최신 `recentSearches`" 추가(화면의 실제 취소 경로). 결과 문서 5단계 평가 반영 |
+| 2026-12-11 | 화면 이동·의존성 전달 리팩토링 반영([navigation-coordinator-plan.md](navigation-coordinator-plan.md), 이슈 #29): `SearchViewModel`은 App의 팩토리로 만들어 `AppCoordinator`가 소유, 결과 화면은 `SearchCoordinator`가 제공, 내비게이션 스택은 App이 구성(3·5절) |
