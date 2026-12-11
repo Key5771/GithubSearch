@@ -13,6 +13,8 @@ import SwiftUI
 struct SearchView<Coordinator: SearchCoordinator>: View {
     @ObservedObject private var viewModel: SearchViewModel
     private let coordinator: Coordinator
+    /// 검색창 활성 여부. 검색 홈에서 최근 검색어를 고르면 활성으로 바꾼다 (S21)
+    @State private var isSearchPresented = false
 
     init(viewModel: SearchViewModel, coordinator: Coordinator) {
         self.viewModel = viewModel
@@ -24,6 +26,7 @@ struct SearchView<Coordinator: SearchCoordinator>: View {
             .navigationTitle("Search")
             .searchable(
                 text: queryBinding,
+                isPresented: $isSearchPresented,
                 placement: .navigationBarDrawer(displayMode: .always),
                 prompt: "저장소 검색"
             )
@@ -59,43 +62,78 @@ struct SearchView<Coordinator: SearchCoordinator>: View {
         }
     }
 
-    /// 최근 검색어·자동완성 후보 선택. 검색하면서 키보드를 내린다 (키보드 내림 계획 K4).
-    /// 검색창의 포커스만 해제하므로 검색어는 바뀌지 않는다. iOS 17에는 검색창 포커스를 다루는 SwiftUI API가 없어 응답자 해제를 보낸다
+    /// 최근 검색어·자동완성 후보 선택.
     private func select(_ keyword: String) {
         viewModel.send(.select(keyword: keyword))
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        if isSearchPresented {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        } else {
+            isSearchPresented = true
+        }
     }
 
     // MARK: - 최근 검색 모드
 
     private var recentList: some View {
-        List {
-            // 최근 검색어가 없으면 영역 전체(제목, 전체삭제 포함)를 표시하지 않는다 (S15)
-            if !viewModel.state.recentSearches.isEmpty {
-                Section {
-                    ForEach(viewModel.state.recentSearches, id: \.keyword) { search in
-                        RecentSearchRow(
-                            keyword: search.keyword,
-                            onSelect: { select(search.keyword) },
-                            onDelete: { viewModel.send(.delete(keyword: search.keyword)) }
-                        )
-                    }
-                } header: {
-                    HStack {
+        Group {
+            // 최근 검색어가 없으면 영역 전체(제목, 전체삭제 포함)를 표시하지 않는다 (S15).
+            // 빈 목록도 그리지 않는다: iOS 17에서는 빈 목록으로 처음 그려진 뒤 최근 검색어가 채워지면
+            // 큰 제목이 접힌 채로 시작하므로, 목록은 내용이 있을 때만 그린다
+            if viewModel.state.recentSearches.isEmpty {
+                Color.clear
+            } else {
+                List {
+                    Section {
+                        ForEach(viewModel.state.recentSearches, id: \.keyword) { search in
+                            RecentSearchRow(
+                                keyword: search.keyword,
+                                onSelect: { select(search.keyword) },
+                                onDelete: { viewModel.send(.delete(keyword: search.keyword)) }
+                            )
+                            // 예시 이미지처럼 행 사이 구분선을 두지 않는다
+                            .listRowSeparator(.hidden)
+                        }
+                    } header: {
                         Text("최근 검색")
                             .font(.headline)
                             .foregroundStyle(.primary)
-                        Spacer()
-                        Button("전체삭제") {
-                            viewModel.send(.deleteAll)
+                            .textCase(nil)
+                    } footer: {
+                        // 예시 이미지처럼 목록 아래 오른쪽에 둔다
+                        HStack {
+                            Spacer()
+                            Button("전체삭제") {
+                                viewModel.send(.deleteAllTapped)
+                            }
+                            .font(.subheadline)
                         }
-                        .font(.subheadline)
                     }
-                    .textCase(nil)
+                    // 섹션 위아래(`전체삭제` 아래 포함) 구분선도 두지 않는다
+                    .listSectionSeparator(.hidden)
                 }
+                .listStyle(.plain)
             }
         }
-        .listStyle(.plain)
+        .alert("최근 검색어를 모두 삭제할까요?", isPresented: deleteAllConfirmationBinding) {
+            Button("삭제", role: .destructive) {
+                viewModel.send(.deleteAll)
+            }
+            Button("취소", role: .cancel) {
+                viewModel.send(.deleteAllCancelled)
+            }
+        }
+    }
+
+    /// 전체삭제 확인 표시. 닫힘은 버튼 동작(`.deleteAll`, `.deleteAllCancelled`)이 상태에 반영한다
+    private var deleteAllConfirmationBinding: Binding<Bool> {
+        Binding(
+            get: { viewModel.state.isDeleteAllConfirmationPresented },
+            set: { isPresented in
+                if !isPresented && viewModel.state.isDeleteAllConfirmationPresented {
+                    viewModel.send(.deleteAllCancelled)
+                }
+            }
+        )
     }
 
     // MARK: - 자동완성 모드
@@ -127,11 +165,11 @@ private struct RecentSearchRow: View {
     let onDelete: () -> Void
 
     var body: some View {
-        HStack {
+        // 예시 이미지처럼 삭제 버튼을 검색어 바로 옆에 둔다
+        HStack(spacing: 8) {
             Button(action: onSelect) {
                 Text(keyword)
                     .foregroundStyle(.primary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
             }
             // 한 행에 버튼이 둘이라 각각 따로 눌리도록 borderless로 둔다
@@ -139,10 +177,16 @@ private struct RecentSearchRow: View {
 
             Button(action: onDelete) {
                 Image(systemName: "xmark")
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(Color.secondary.opacity(0.15)))
+                    .contentShape(Circle())
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("\(keyword) 삭제")
+
+            Spacer(minLength: 0)
         }
     }
 }
