@@ -79,7 +79,7 @@ GithubSearch/
 │   ├── DTOs/            # SearchRepositoriesResponseDTO.swift: SearchRepositoriesResponseDTO, GitHubRepoDTO, GitHubOwnerDTO
 │   └── Repositories/    # SearchRepository 구현
 └── Presentation/
-    ├── SearchResult/    # 결과 목록 View, SearchResultViewModel
+    ├── SearchResult/    # 결과 목록 View, SearchResultViewModel, SearchResultViewModelFactory(프로토콜)
     └── RepoWeb/         # WebView 화면
 GithubSearchTests/
 ├── Domain/
@@ -241,6 +241,8 @@ enum SearchErrorMessage {
 - `send`는 동기 함수다. 요청을 시작하는 동작은 `send` 안에서 바로 새 요청 작업을 `task`에 담는다. 테스트는 이 작업이 끝날 때까지 기다린 뒤 상태를 검사한다.
 - 동작에 따른 상태 변화(다음 페이지 요청·재시도 시 `nextPageState == .loading`, 첫 페이지 재시도 시 `phase == .loading`)와 중복 요청 방지 판단은 `send` 안에서 바로 일어난다. 응답 전에 같은 동작이 연달아 와도 요청은 한 번이다.
 - App이 "검색어 → `SearchResultViewModel`"을 만드는 수단을 검색 화면 View에 주입한다. 짝 문서의 `SearchViewModel` 생성자·상태는 바꾸지 않고, Presentation은 구체 UseCase·Repository를 생성하지 않는다.
+  - 수단은 Presentation의 `SearchResultViewModelFactory` 프로토콜(`makeSearchResultViewModel(keyword:)`)이다. App이 구현(`DefaultSearchResultViewModelFactory`)을 만들어 `SearchView` 생성자로 넘긴다.
+  - 구현은 UseCase 하나를 들고 있어, 네트워크 세션(`GitHubAPIClient`)은 앱 전체에서 공유하고 결과 ViewModel은 제출마다 새로 만든다(P11).
 
 ### 사용자 동작
 | 동작 | Action | 설명 |
@@ -414,3 +416,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-10 | 3단계 평가 반영: URL 판단 기준(http·https scheme과 host가 있는 절대 URL), 2xx가 아닌 응답은 본문과 무관하게 오류, 작업 취소 없는 `URLError.cancelled`는 `.network`(4절), 7절 "구현 단계에서 확인" 결과 기록, 8절 Data 테스트 경계 추가, 3절 트리에 `SearchPolicy`·DTO 이름 추가 |
 | 2026-12-10 | `SearchResultViewModel`을 State/Action(`send`) 형태와 `ObservableObject` + `@Published`로 변경(짝 문서와 형태 통일, 2·6절), 요청 작업 `task` 노출과 `send` 안 즉시 상태 변화 규칙 추가(6절), Presentation 테스트 더블을 즉시 응답 Fake와 작업 완료 대기 방식으로 변경, P11 테스트를 "요청 작업이 취소됨"으로 변경(8절). 사용자 결정 |
 | 2026-12-10 | 4단계 평가 반영: `SearchResultViewModel`의 `keyword`를 외부에 노출하지 않음(6절 선언에 `private let keyword`, `private let useCase` 표기). 외부에서 읽는 곳이 없음. 사용자 결정 |
+| 2026-12-10 | 결과 ViewModel 생성 수단을 팩토리 객체로 구체화: Presentation에 `SearchResultViewModelFactory` 프로토콜, App에 `DefaultSearchResultViewModelFactory` 구현, `SearchView` 생성자로 주입(3·6절). 사용자 결정 |
