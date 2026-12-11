@@ -57,11 +57,15 @@ struct SearchResultView: View {
         List {
             Section {
                 ForEach(viewModel.state.items) { repo in
-                    // TODO(구현): 행 선택 시 저장소 웹 화면으로 push
-                    SearchResultRepoRow(repo: repo)
-                        .onAppear {
-                            viewModel.send(.itemAppeared(repo))
-                        }
+                    // 행 선택 시 저장소 웹 화면으로 push
+                    NavigationLink {
+                        RepoWebView(name: repo.name, url: repo.htmlURL)
+                    } label: {
+                        SearchResultRepoRow(repo: repo)
+                            .onAppear {
+                                viewModel.send(.itemAppeared(repo))
+                            }
+                    }
                 }
             } header: {
                 // 총 개수는 `.loaded`일 때만 보인다
