@@ -15,6 +15,7 @@ final class SearchViewModel: ObservableObject {
         var recentSearches: [RecentSearch] = []   // 최근 검색 모드 목록
         var suggestions: [RecentSearch] = []      // 자동완성 모드 목록
         var mode: SearchMode = .recent            // 화면 아래 영역 모드
+        var isDeleteAllConfirmationPresented = false  // 전체삭제 확인 표시 여부 (S18~S20)
     }
 
     enum Action {
@@ -23,7 +24,9 @@ final class SearchViewModel: ObservableObject {
         case submit
         case select(keyword: String)
         case delete(keyword: String)
-        case deleteAll
+        case deleteAllTapped     // `전체삭제` 버튼: 확인을 요청한다 (S18)
+        case deleteAll           // 확인에서 삭제 (S12, S19)
+        case deleteAllCancelled  // 확인에서 취소 (S20)
         case cancel
     }
 
@@ -64,9 +67,18 @@ final class SearchViewModel: ObservableObject {
             useCase.delete(keyword: keyword)
             state.recentSearches = useCase.recentSearches()
 
+        case .deleteAllTapped:
+            state.isDeleteAllConfirmationPresented = true
+
         case .deleteAll:
             useCase.deleteAll()
-            state.recentSearches = useCase.recentSearches()
+            var newState = state
+            newState.recentSearches = useCase.recentSearches()
+            newState.isDeleteAllConfirmationPresented = false
+            state = newState
+
+        case .deleteAllCancelled:
+            state.isDeleteAllConfirmationPresented = false
 
         case .cancel:
             var newState = state

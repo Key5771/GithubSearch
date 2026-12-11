@@ -310,7 +310,8 @@ struct SearchViewModelTests {
 
     // MARK: - 삭제 (S11, S12)
 
-    // AC1-08, 계획 8절 "삭제 후 recentSearches가 UseCase가 돌려주는 최신 목록과 같다"
+    // AC1-08, AC1-34, 계획 8절 "삭제 후 recentSearches가 UseCase가 돌려주는 최신 목록과 같다".
+    // `×` 삭제는 확인 없이 바로 지운다 (S11, S20)
     @Test func delete_updatesRecentSearchesFromUseCase() throws {
         let (sut, useCase) = makeSUT()
         sut.send(.onAppear)
@@ -321,6 +322,7 @@ struct SearchViewModelTests {
         #expect(useCase.deletedKeywords == ["Kotlin"])
         #expect(sut.state.recentSearches == useCase.recentSearches())
         #expect(sut.state.recentSearches.map(\.keyword) == ["SwiftUI", "Swift"])
+        #expect(!sut.state.isDeleteAllConfirmationPresented)
     }
 
     // AC1-09, 계획 8절 "전체 삭제 후 recentSearches가 UseCase가 돌려주는 최신 목록과 같다"
@@ -334,6 +336,50 @@ struct SearchViewModelTests {
         #expect(useCase.deleteAllCallCount == 1)
         #expect(sut.state.recentSearches == useCase.recentSearches())
         #expect(sut.state.recentSearches.isEmpty)
+    }
+
+    // MARK: - 전체삭제 확인 (S18~S20)
+
+    // 계획 8절 "`전체삭제`를 누르면 확인이 표시되고 최근 검색어는 그대로다" (S18)
+    @Test func deleteAllTapped_presentsConfirmationWithoutDeleting() throws {
+        let (sut, useCase) = makeSUT()
+        sut.send(.onAppear)
+        try #require(sut.state.recentSearches.count == 3)
+
+        sut.send(.deleteAllTapped)
+
+        #expect(sut.state.isDeleteAllConfirmationPresented)
+        #expect(useCase.deleteAllCallCount == 0)
+        #expect(sut.state.recentSearches.count == 3)
+    }
+
+    // 계획 8절 "확인에서 삭제하면 모두 지워지고 확인이 닫힌다" (S12, S19)
+    @Test func deleteAllConfirmed_deletesAllAndDismissesConfirmation() throws {
+        let (sut, useCase) = makeSUT()
+        sut.send(.onAppear)
+        sut.send(.deleteAllTapped)
+        try #require(sut.state.isDeleteAllConfirmationPresented)
+
+        sut.send(.deleteAll)
+
+        #expect(!sut.state.isDeleteAllConfirmationPresented)
+        #expect(useCase.deleteAllCallCount == 1)
+        #expect(sut.state.recentSearches.isEmpty)
+    }
+
+    // 계획 8절 "확인에서 취소하면 아무것도 지우지 않고 확인이 닫힌다" (S20)
+    @Test func deleteAllCancelled_keepsSearchesAndDismissesConfirmation() throws {
+        let (sut, useCase) = makeSUT()
+        sut.send(.onAppear)
+        sut.send(.deleteAllTapped)
+        try #require(sut.state.isDeleteAllConfirmationPresented)
+
+        sut.send(.deleteAllCancelled)
+
+        #expect(!sut.state.isDeleteAllConfirmationPresented)
+        #expect(useCase.deleteAllCallCount == 0)
+        #expect(sut.state.recentSearches == useCase.recentSearches())
+        #expect(sut.state.recentSearches.count == 3)
     }
 
     // MARK: - 자동완성 반영 (S13)

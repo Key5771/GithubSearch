@@ -155,7 +155,7 @@ protocol RecentSearchUseCase {
 |---|---|
 | 상단 | 큰 제목 `Search`. 검색창에 포커스가 없을 때 보이고, 포커스 중에는 예시 이미지 오른쪽처럼 숨는다(사람 확인) |
 | 검색창 | 자리 표시 문구 `저장소 검색`. 검색창에 포커스가 있는 동안 `취소` 버튼이, 글자가 있는 동안 지우기 버튼이 보인다(예시 이미지 오른쪽) |
-| 최근 검색 모드 | 제목 `최근 검색`, 최근 검색어 목록(검색어 + 삭제 `×` 버튼), `전체삭제` 버튼. 날짜는 표시하지 않는다 (예시 이미지 왼쪽) |
+| 최근 검색 모드 | 제목 `최근 검색`, 최근 검색어 목록(검색어와 그 바로 옆의 삭제 `×` 버튼), 목록 아래 오른쪽의 `전체삭제` 버튼. 날짜는 표시하지 않는다 (예시 이미지 왼쪽) |
 | 자동완성 모드 | 후보 목록. 행마다 왼쪽에 검색어, 오른쪽에 검색 날짜 `MM. dd.` 형식 (예: `03. 09.`) (예시 이미지 오른쪽) |
 | 결과 모드 | 결과 영역. 짝 문서의 결과 목록이며, 검색 화면은 이 화면을 `SearchCoordinator`에서 받는다(이동·의존성 전달 계획 2절) |
 
@@ -164,9 +164,9 @@ protocol RecentSearchUseCase {
 | 검색창 | 글자를 입력 | 자동완성 모드 |
 | 검색창 | 모두 지움 | 최근 검색 모드 |
 | 검색창 | 키보드 검색 버튼 | 결과 모드, 결과 영역에 검색어를 넘긴다 |
-| 최근 검색 목록 | 검색어 선택 | 검색창에 그 검색어가 들어가고 결과 모드, 키보드가 내려간다 |
+| 최근 검색 목록 | 검색어 선택 | 검색창에 그 검색어가 들어가고 결과 모드, 키보드가 내려간다. 검색창이 비활성(검색 홈)이었으면 활성 상태가 되고, 이때는 키보드가 올라와도 된다(S21) |
 | 최근 검색 목록 | `×` | 그 검색어만 삭제 |
-| 최근 검색 목록 | `전체삭제` | 모두 삭제 |
+| 최근 검색 목록 | `전체삭제` | 삭제 확인 Alert을 띄운다. 확인하면 모두 삭제, 취소하면 그대로 |
 | 자동완성 목록 | 후보 선택 | 검색창에 그 검색어가 들어가고 결과 모드, 키보드가 내려간다 |
 | 검색창 | `취소` | 검색창이 비고 키보드가 내려가며 최근 검색 모드 |
 
@@ -191,6 +191,7 @@ final class SearchViewModel: ObservableObject {
         var recentSearches: [RecentSearch] = []   // 최근 검색 모드 목록
         var suggestions: [RecentSearch] = []      // 자동완성 모드 목록
         var mode: SearchMode = .recent            // 화면 아래 영역 모드
+        var isDeleteAllConfirmationPresented = false  // 전체삭제 확인 표시 여부 (S18~S20)
     }
 
     enum Action {
@@ -199,7 +200,9 @@ final class SearchViewModel: ObservableObject {
         case submit
         case select(keyword: String)
         case delete(keyword: String)
+        case deleteAllTapped
         case deleteAll
+        case deleteAllCancelled
         case cancel
     }
 
@@ -208,7 +211,7 @@ final class SearchViewModel: ObservableObject {
 }
 ```
 - `SearchViewModel`은 `RecentSearchUseCase`만 생성자로 받는다.
-- 화면은 `send(_:)`로 동작을 보내고 `state`만 읽는다. 동작 규칙(S1~S17)의 `query`, `recentSearches`, `suggestions`, `mode`는 `state`의 같은 이름 필드를 가리킨다. 검색창 입력은 `.queryChanged`로 보낸다.
+- 화면은 `send(_:)`로 동작을 보내고 `state`만 읽는다. 동작 규칙(S1~S21)의 `query`, `recentSearches`, `suggestions`, `mode`, `isDeleteAllConfirmationPresented`는 `state`의 같은 이름 필드를 가리킨다. 검색창 입력은 `.queryChanged`로 보낸다.
 
 ```swift
 // Presentation/Common: 자동완성 날짜 표시 문구
@@ -225,7 +228,9 @@ enum SearchDateText {
 | 검색 제출 | `.submit` | 키보드 검색 버튼 |
 | 검색어 선택 | `.select(keyword:)` | 최근 검색어 또는 자동완성 후보 선택 (검색어 문자열을 받는다) |
 | 최근 검색어 삭제 | `.delete(keyword:)` | 검색어 하나 |
-| 전체 삭제 | `.deleteAll` | |
+| `전체삭제` 버튼 | `.deleteAllTapped` | 삭제 확인을 요청한다 |
+| 전체 삭제 확인 | `.deleteAll` | 확인 Alert의 삭제 |
+| 전체 삭제 취소 | `.deleteAllCancelled` | 확인 Alert의 취소 |
 | 취소 | `.cancel` | `취소` 버튼. 화면은 `.cancel`을 보내지 않는다: `취소`를 누르면 시스템이 검색어를 비우고 키보드를 내리므로 `.queryChanged("")`로 S14가 성립한다. 검색 상태 종료(`isPresented == false`)는 화면 전환(push)으로도 일어나므로 취소로 보지 않는다 (결과 문서 P10) |
 
 ### 동작 규칙
@@ -245,6 +250,10 @@ enum SearchDateText {
 - S14. 취소 시 `query`가 비고 `mode == .recent`가 된다.
 - S15. 최근 검색어가 하나도 없으면 최근 검색 영역(제목 `최근 검색`, `전체삭제` 포함)을 표시하지 않는다.
 - S16. 앱을 종료했다 다시 열어도 최근 검색어 목록(검색어, 날짜, 순서)이 같다.
+- S18. `전체삭제`를 누르면 `isDeleteAllConfirmationPresented == true`가 되고, 최근 검색어는 그대로다.
+- S19. 확인에서 삭제하면 S12대로 모두 지워지고 `isDeleteAllConfirmationPresented == false`가 된다.
+- S20. 확인에서 취소하면 최근 검색어는 그대로이고 `isDeleteAllConfirmationPresented == false`가 된다. `×` 삭제(S11)는 확인 없이 바로 지운다.
+- S21. 검색창이 비활성인 검색 홈(큰 제목 `Search`)에서 최근 검색어를 선택하면, 결과 모드가 되면서 검색창이 활성 상태가 된다: 큰 제목이 숨고 `취소` 버튼이 보인다. 키보드는 올라와도 된다. 이때 `취소`를 누르면 S14대로 검색창이 비고 최근 검색 모드가 된다. 검색창 활성 여부는 화면이 다루는 표시 상태이며 ViewModel 상태에 두지 않는다.
 - S17. 자동완성 행의 날짜는 그 검색어의 `searchedAt`을 `MM. dd.` 형식으로 보여 준다(예: 3월 9일 → `03. 09.`).
 
 ## 7. 동시성 규칙
@@ -303,6 +312,9 @@ enum SearchDateText {
 - 결과 모드에서 `query`를 바꾸면 `.result`가 아니고, 원래 값으로 되돌려도 `.result`가 아니다 (S9)
 - 제출·선택 직후 같은 `query`가 다시 들어와도 `.result`가 유지된다 (S9 예외)
 - 삭제·전체 삭제 후 `recentSearches`가 UseCase가 돌려주는 최신 목록과 같다 (S11, S12)
+- `전체삭제`를 누르면 확인이 표시되고 최근 검색어는 그대로다 (S18)
+- 확인에서 삭제하면 모두 지워지고 확인이 닫힌다 (S12, S19)
+- 확인에서 취소하면 아무것도 지우지 않고 확인이 닫힌다 (S20)
 - 저장·삭제 후 `suggestions`가 UseCase가 돌려주는 최신 후보와 같다 (S13)
 - 앞뒤 공백이 있는 검색어를 제출하면 `query`가 공백 제거한 값이 된다 (S5)
 - 취소 시 `query == ""`, `.recent` (S14)
@@ -318,6 +330,9 @@ enum SearchDateText {
 - `취소`를 누르면 키보드가 내려가고 최근 검색 모드가 된다 (S14)
 - 최근 검색어·자동완성 후보를 선택하거나 앞뒤 공백이 있는 검색어를 제출한 직후, 결과 영역이 풀리지 않고 유지된다 (S9 예외)
 - 키보드가 올라온 채 최근 검색어·자동완성 후보를 누르면 결과 모드가 되면서 키보드가 내려간다 (5절 전환표)
+- 최근 검색 영역에서 `×`가 검색어 바로 옆에, `전체삭제`가 목록 아래 오른쪽에 있다 (5절 영역표, 예시 이미지)
+- `전체삭제`를 누르면 확인 Alert이 뜨고, 삭제를 누르면 모두 지워지며 취소를 누르면 그대로다. `×`는 확인 없이 바로 지운다 (S18~S20, S11)
+- 검색 홈(검색창 비활성)에서 최근 검색어를 누르면 결과가 보이고, 큰 제목이 숨고 `취소`가 보인다. `취소`를 누르면 최근 검색 모드로 돌아간다 (S21, S14)
 
 ## 9. 빌드·테스트 명령
 ```bash
@@ -344,6 +359,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2 | Data: 8절 Data 테스트 작성(실패 확인) → `DefaultsRecentSearchRepository` 구현 | Data 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 3 | Presentation: `SearchMode`, `SearchViewModel`, `SearchDateText` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 전부 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 4 | 검색 화면 View(5절 구성, 결과 모드는 임시 화면), App에서 의존성 조립, 템플릿 `ContentView` 대체, `@main` 파일을 `App/`으로 이동, 템플릿 단위 테스트 파일 삭제 | 빌드 성공, 전체 단위 테스트 통과, 빌드 경고 없음, 3절 점검 통과, iOS 17.2 시뮬레이터에서도 단위 테스트 통과, 8절 "사람이 시뮬레이터에서 확인" 항목을 두 시뮬레이터에서 (나)가 확인 | 완료 |
+| 5 | 이슈 #33: 최근 검색 레이아웃 변경, 전체삭제 확인(S18~S20) 테스트 작성 → 구현, 검색 홈에서 최근 검색어 선택 시 검색창 활성(S21, 화면만) | 빌드 성공, Swift 경고 0개, 전체 단위 테스트 통과(두 시뮬레이터), 8절 "사람이 시뮬레이터에서 확인" 새 항목을 두 시뮬레이터에서 (나)가 확인 | 완료 |
 
 ## 부록
 
@@ -390,3 +406,5 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-11 | 8절 Presentation 테스트에 "결과 모드에서 `query`가 `""`로 바뀌면 `.recent`, 최신 `recentSearches`" 추가(화면의 실제 취소 경로). 결과 문서 5단계 평가 반영 |
 | 2026-12-11 | 화면 이동·의존성 전달 리팩토링 반영([navigation-coordinator-plan.md](navigation-coordinator-plan.md), 이슈 #29): `SearchViewModel`은 App의 팩토리로 만들어 `AppCoordinator`가 소유, 결과 화면은 `SearchCoordinator`가 제공, 내비게이션 스택은 App이 구성(3·5절) |
 | 2026-12-11 | 최근 검색어·자동완성 후보 선택 시 키보드 내림([dismiss-keyboard-on-scroll-plan.md](dismiss-keyboard-on-scroll-plan.md), 이슈 #31): 5절 전환표·8절 사람 확인. 사용자 결정 |
+| 2026-12-12 | 이슈 #33 반영: 최근 검색 레이아웃(`×`는 검색어 옆, `전체삭제`는 목록 아래 오른쪽, 5절), 전체삭제 확인 Alert(`isDeleteAllConfirmationPresented`, `.deleteAllTapped`·`.deleteAllCancelled`, S18~S20, 5·6·8절, 10절 5단계). 사용자 결정 |
+| 2026-12-12 | 이슈 #33 반영: 검색 홈에서 최근 검색어 선택 시 검색창 활성 상태로 전환(S21, 키보드는 올라와도 됨, 5·6·8절, 10절 5단계). 사용자 결정 |

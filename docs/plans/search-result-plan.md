@@ -50,7 +50,7 @@ Endpoint (원문): `[GET] https://api.github.com/search/repositories?q={keyword}
 |---|---|---|
 | 아키텍처 | 짝 문서와 같다 (MVVM + Clean) | 사용자 결정. `SearchRepositoriesUseCase`는 Repository 호출을 전달하는 얇은 계층이지만 구조 일관성을 위해 둔다 |
 | 네트워크 | Alamofire 5.12.2 (Swift Package Manager, Exact Version) | 사용자 결정(기본 사용 라이브러리). 버전을 고정해 빌드 결과가 패키지 갱신에 좌우되지 않게 한다 |
-| 썸네일 이미지 | Kingfisher 8.17.1 (Swift Package Manager, Exact Version) | 사용자 결정. 스크롤 중 이미지 캐시. 버전 고정 이유는 네트워크와 같다 |
+| 썸네일 이미지 | Kingfisher 8.17.1 (Swift Package Manager, Exact Version). 아바타는 표시 크기(40×40pt, 화면 배율 반영)로 줄여 디코딩·캐시한다 | 사용자 결정. 스크롤 중 이미지 캐시. 버전 고정 이유는 네트워크와 같다. 원본 크기로 디코딩·캐시하지 않아 긴 목록의 메모리 사용을 줄인다(이슈 #33) |
 | WebView | WebKit의 웹 뷰(`WKWebView`)를 SwiftUI로 감싸 화면 전환(push)으로 연다. 결과 화면은 선택한 저장소를 `SearchResultCoordinator`에 알린다. 이동 경로는 App의 `AppCoordinator`가 추가하고, 스택은 App이 구성한다(이동·의존성 전달 계획 2절). 화면 제목은 저장소 `name`. 페이지를 불러오는 동안 가운데에 로딩 표시를 두고, 완료·실패 시 감춘다 | 요구사항이 WebView를 지정한다. iOS 26의 SwiftUI `WebView`는 최소 버전(iOS 17.0) 때문에 쓰지 않는다. 로딩 표시는 사용자 결정 |
 | 페이지 크기 | API 기본값(한 페이지 30개)을 쓴다. 요청에 `q`, `page` 외 파라미터를 넣지 않는다 | 요구사항 Endpoint 원문을 그대로 따른다 |
 | 다음 페이지 요청 시점 | 불러온 목록의 끝에서 10번째 이내 항목이 화면에 나타날 때 | 사용자 결정. "Scroll 중간에 미리 호출"의 기준 |
@@ -345,6 +345,7 @@ enum SearchErrorMessage {
 - 다음 페이지 로딩 중에 웹 화면을 열었다가 돌아오면, 그사이 도착한 페이지가 목록에 반영돼 있다 (P10)
 - 웹 화면에서 페이지를 불러오는 동안 로딩 표시가 보이고, 완료되거나 실패(비행기 모드)하면 사라진다 (2절 WebView)
 - 검색창을 눌러 키보드를 올린 채 결과 목록을 스크롤하면 키보드가 내려가고, 검색어와 결과 목록은 그대로다 (5절 전환표)
+- 썸네일이 40×40에 흐리지 않게 보이고, 아바타가 없거나 불러오지 못하면 자리 표시가 보인다 (2절 썸네일 이미지, 이슈 #33)
 - 결과 표시 중 새 검색어를 제출하면 이전 결과가 섞이지 않는다 (P11)
 - 같은 검색어를 다시 제출하면 목록이 1페이지부터 새로 시작한다 (짝 문서 S10)
 - 비행기 모드에서 검색하면 네트워크 문구와 `다시 시도`가 보이고, 복구 후 다시 시도하면 결과가 나온다 (P4)
@@ -376,6 +377,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 3 | Data: 8절 Data 테스트 작성(실패 확인) → `GitHubAPI`, `GitHubAPIClient`, DTO, `GitHubSearchRepository` 구현 | Data 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 4 | Presentation: `SearchResultPhase`, `NextPageState`, `SearchResultViewModel`, `SearchErrorMessage` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 5 | 결과 화면 View(5절 구성, Kingfisher 썸네일), 저장소 웹 화면, 짝 문서 결과 모드 임시 화면 대체, App에서 의존성 조립 | 빌드 성공, 전체 단위 테스트 통과(짝 문서 테스트 포함), 빌드 경고 없음, 3절 점검 통과, iOS 17.2 시뮬레이터에서도 단위 테스트 통과, 8절 "사람이 시뮬레이터에서 확인" 항목을 두 시뮬레이터에서 (나)가 확인 | 완료 |
+| 6 | 이슈 #33: 썸네일 다운샘플링 | 빌드 성공, Swift 경고 0개, 전체 단위 테스트 통과, 8절 썸네일 사람 확인 항목을 두 시뮬레이터에서 (나)가 확인 | 완료 |
 
 ## 부록
 
@@ -425,3 +427,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-11 | 5단계 평가 반영: 웹 화면 페이지 로딩 표시를 범위에 포함(1절 범위 밖에서 제외, 2절 WebView 행, 8절 사람 확인). 오류 처리와 앞으로/뒤로 버튼은 계속 범위 밖. 사용자 결정 |
 | 2026-12-11 | 화면 이동·의존성 전달 리팩토링 반영([navigation-coordinator-plan.md](navigation-coordinator-plan.md), 이슈 #29): 결과 ViewModel 팩토리를 App으로 이동하고 `AppCoordinator`가 결과 ViewModel을 보관(3·6절), 행 선택은 `SearchResultCoordinator`로 알림·화살표 없음(2·5절) |
 | 2026-12-11 | 결과 목록 스크롤 시 키보드 내림([dismiss-keyboard-on-scroll-plan.md](dismiss-keyboard-on-scroll-plan.md), 이슈 #31): 5절 전환표·8절 사람 확인에 한 줄씩. 최근 검색·자동완성 목록에는 적용하지 않음. 사용자 결정 |
+| 2026-12-12 | 이슈 #33 반영: 썸네일을 표시 크기로 줄여 디코딩·캐시(2절), 8절 사람 확인, 10절 6단계. 사용자 결정 |
