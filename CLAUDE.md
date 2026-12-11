@@ -59,5 +59,4 @@ xcodebuild build-for-testing -project GithubSearch.xcodeproj -scheme GithubSearc
 ## AI 활용 기록 (`/prompt-log`)
 - 기록은 `docs/prompts/NN-<slug>.md`에 저장하고, `docs/README.md`의 기록 목록 표에 한 줄을 추가합니다.
 - 실명은 `[이름]`, 로컬 계정 경로는 `[계정]`으로 가리고, 이메일과 토큰은 쓰지 않습니다.
-- 사용자 메시지 끝에 `- 프롬프트 제외`가 붙어 있으면 그 원문은 기록에 싣지 않습니다. 그래도 누가(AI·사용자) 작업했는지는 사실대로 남깁니다.
 - AI가 틀렸다가 바로잡힌 내용은 숨기지 않고 기록합니다.
