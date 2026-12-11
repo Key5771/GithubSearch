@@ -39,7 +39,7 @@ Endpoint (원문): `[GET] https://api.github.com/search/repositories?q={keyword}
 ### 범위 밖
 - 정렬·필터 등 검색 옵션, GitHub 인증 토큰
 - 저장소 상세 정보 화면(선택 시 WebView로만 이동)
-- WebView 안의 페이지 로딩 표시·오류 처리, 앞으로/뒤로 버튼
+- WebView 안의 오류 처리(오류 문구·다시 시도), 앞으로/뒤로 버튼
 - 결과 캐시·오프라인 표시
 - UI 테스트(XCUITest) 작성
 - iPad 전용 레이아웃 (지원 기기 설정은 그대로 두고 같은 화면을 쓴다)
@@ -51,7 +51,7 @@ Endpoint (원문): `[GET] https://api.github.com/search/repositories?q={keyword}
 | 아키텍처 | 짝 문서와 같다 (MVVM + Clean) | 사용자 결정. `SearchRepositoriesUseCase`는 Repository 호출을 전달하는 얇은 계층이지만 구조 일관성을 위해 둔다 |
 | 네트워크 | Alamofire 5.12.2 (Swift Package Manager, Exact Version) | 사용자 결정(기본 사용 라이브러리). 버전을 고정해 빌드 결과가 패키지 갱신에 좌우되지 않게 한다 |
 | 썸네일 이미지 | Kingfisher 8.17.1 (Swift Package Manager, Exact Version) | 사용자 결정. 스크롤 중 이미지 캐시. 버전 고정 이유는 네트워크와 같다 |
-| WebView | WebKit의 웹 뷰를 SwiftUI로 감싸 화면 전환(push)으로 연다. 화면 제목은 저장소 `name` | 요구사항이 WebView를 지정한다 |
+| WebView | WebKit의 웹 뷰(`WKWebView`)를 SwiftUI로 감싸 화면 전환(push)으로 연다. 화면 제목은 저장소 `name`. 페이지를 불러오는 동안 가운데에 로딩 표시를 두고, 완료·실패 시 감춘다 | 요구사항이 WebView를 지정한다. iOS 26의 SwiftUI `WebView`는 최소 버전(iOS 17.0) 때문에 쓰지 않는다. 로딩 표시는 사용자 결정 |
 | 페이지 크기 | API 기본값(한 페이지 30개)을 쓴다. 요청에 `q`, `page` 외 파라미터를 넣지 않는다 | 요구사항 Endpoint 원문을 그대로 따른다 |
 | 다음 페이지 요청 시점 | 불러온 목록의 끝에서 10번째 이내 항목이 화면에 나타날 때 | 사용자 결정. "Scroll 중간에 미리 호출"의 기준 |
 | 페이지 상한 | **요청에 성공한 페이지 수 × 30**이 `min(total_count, 1000)` 이상이면 더 요청하지 않는다. 걸러지거나 중복으로 빠진 항목 수와는 무관하다. 단, 걸러낸 뒤 항목이 하나도 없는 페이지는 종료로 본다(P8, 드문 경우를 위한 의도된 단순화) | GitHub 검색 API는 검색당 최대 1,000개 결과만 제공하고, 그 범위를 넘는 페이지 요청은 오류(422)가 된다 |
@@ -264,7 +264,7 @@ enum SearchErrorMessage {
 - P8. 요청에 성공한 페이지 수 × `SearchPolicy.pageSize`가 `min(totalCount, SearchPolicy.maxResults)` 이상이 되거나 받은 페이지에 (걸러낸 뒤) 항목이 없으면 `nextPageState == .exhausted`이고, 더 요청하지 않는다. 아니면 `.idle`로 돌아간다. 이 판단은 1페이지를 포함해 페이지 요청이 성공할 때마다 적용한다.
 - P8a. 받은 페이지에 항목은 있으나 모두 중복이라 새로 붙은 항목이 없고 P8의 종료 조건에 해당하지 않으면, 항목 표시를 기다리지 않고 바로 다음 페이지를 요청한다. 이 자동 요청 중에는 `nextPageState == .loading`이고, 결과에는 P7~P9를 그대로 적용한다.
 - P9. 다음 페이지가 실패하면 `nextPageState == .failed(오류)`이고 `items`는 그대로다. 이 상태에서는 항목이 나타나도 자동으로 다시 요청하지 않는다. 다시 시도하면 같은 페이지를 요청하고 `.loading`이 된다. 다음 페이지 다시 시도는 `nextPageState == .failed`일 때만 동작하고 그 밖에는 무시한다.
-- P10. 웹 화면으로 이동하는 것은 결과 영역 이탈이 아니다. 진행 중인 요청은 취소되지 않고, 돌아오면 목록·스크롤 위치·상태가 그대로이며 그사이 도착한 응답도 반영돼 있다.
+- P10. 웹 화면으로 이동하는 것은 결과 영역 이탈이 아니다. 진행 중인 요청은 취소되지 않고, 돌아오면 목록·스크롤 위치·상태가 그대로이며 그사이 도착한 응답도 반영돼 있다. 검색창이 활성인 채로 push해 시스템이 검색 상태를 끝내도 결과 모드를 유지한다(검색 상태 종료를 취소로 보지 않는다. 짝 문서 6절 `취소` 행).
 - P11. 결과 영역 이탈은 ViewModel이 버려지는 경우(새 제출, 결과 모드 이탈)뿐이다. 버려진 ViewModel의 진행 중인 요청은 취소되고, 이전 검색의 응답은 화면을 바꾸지 않는다. 취소는 오류로 표시하지 않는다.
 - P12. 행을 선택하면 그 저장소의 `htmlURL`이 WebView에 열린다.
 - P13. 총 개수는 `totalCount`를 지역 설정과 무관한 천 단위 쉼표와 함께 `{n}개 저장소`로 표시한다. `phase == .loaded`일 때만 보인다.
@@ -341,6 +341,7 @@ enum SearchErrorMessage {
 - 스크롤을 끝까지 내리기 전에 다음 페이지가 붙고, 하단에 로딩 표시가 보인다 (O1, O2)
 - 행 선택 시 WebView로 해당 저장소가 열리고, 뒤로 가면 목록·스크롤 위치가 그대로다 (R4, P1, P10)
 - 다음 페이지 로딩 중에 웹 화면을 열었다가 돌아오면, 그사이 도착한 페이지가 목록에 반영돼 있다 (P10)
+- 웹 화면에서 페이지를 불러오는 동안 로딩 표시가 보이고, 완료되거나 실패(비행기 모드)하면 사라진다 (2절 WebView)
 - 결과 표시 중 새 검색어를 제출하면 이전 결과가 섞이지 않는다 (P11)
 - 같은 검색어를 다시 제출하면 목록이 1페이지부터 새로 시작한다 (짝 문서 S10)
 - 비행기 모드에서 검색하면 네트워크 문구와 `다시 시도`가 보이고, 복구 후 다시 시도하면 결과가 나온다 (P4)
@@ -371,7 +372,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2 | Domain: `GitHubRepo`, `GitHubRepoPage`, `SearchError`, `SearchPolicy`, `SearchRepository`, `SearchRepositoriesUseCase` 선언 → 8절 Domain 테스트 작성(실패 확인) → `DefaultSearchRepositoriesUseCase` 구현 | Domain 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 3 | Data: 8절 Data 테스트 작성(실패 확인) → `GitHubAPI`, `GitHubAPIClient`, DTO, `GitHubSearchRepository` 구현 | Data 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
 | 4 | Presentation: `SearchResultPhase`, `NextPageState`, `SearchResultViewModel`, `SearchErrorMessage` 선언 → 8절 Presentation 테스트 작성(실패 확인) → 구현 | ViewModel 테스트 통과, 빌드 경고 없음, 3절 점검 통과 | 완료 |
-| 5 | 결과 화면 View(5절 구성, Kingfisher 썸네일), 저장소 웹 화면, 짝 문서 결과 모드 임시 화면 대체, App에서 의존성 조립 | 빌드 성공, 전체 단위 테스트 통과(짝 문서 테스트 포함), 빌드 경고 없음, 3절 점검 통과, iOS 17.2 시뮬레이터에서도 단위 테스트 통과, 8절 "사람이 시뮬레이터에서 확인" 항목을 두 시뮬레이터에서 (나)가 확인 | 대기 |
+| 5 | 결과 화면 View(5절 구성, Kingfisher 썸네일), 저장소 웹 화면, 짝 문서 결과 모드 임시 화면 대체, App에서 의존성 조립 | 빌드 성공, 전체 단위 테스트 통과(짝 문서 테스트 포함), 빌드 경고 없음, 3절 점검 통과, iOS 17.2 시뮬레이터에서도 단위 테스트 통과, 8절 "사람이 시뮬레이터에서 확인" 항목을 두 시뮬레이터에서 (나)가 확인 | 완료 |
 
 ## 부록
 
@@ -417,3 +418,5 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-10 | `SearchResultViewModel`을 State/Action(`send`) 형태와 `ObservableObject` + `@Published`로 변경(짝 문서와 형태 통일, 2·6절), 요청 작업 `task` 노출과 `send` 안 즉시 상태 변화 규칙 추가(6절), Presentation 테스트 더블을 즉시 응답 Fake와 작업 완료 대기 방식으로 변경, P11 테스트를 "요청 작업이 취소됨"으로 변경(8절). 사용자 결정 |
 | 2026-12-10 | 4단계 평가 반영: `SearchResultViewModel`의 `keyword`를 외부에 노출하지 않음(6절 선언에 `private let keyword`, `private let useCase` 표기). 외부에서 읽는 곳이 없음. 사용자 결정 |
 | 2026-12-10 | 결과 ViewModel 생성 수단을 팩토리 객체로 구체화: Presentation에 `SearchResultViewModelFactory` 프로토콜, App에 `DefaultSearchResultViewModelFactory` 구현, `SearchView` 생성자로 주입(3·6절). 사용자 결정 |
+| 2026-12-11 | 5단계 시뮬레이터 확인 반영: 검색창이 활성인 채로 push하면 검색 상태 종료로 결과 모드가 풀리던 문제(P10 위반) 재현. P10에 "검색 상태 종료를 취소로 보지 않는다" 추가, 짝 문서 6절 `취소` 행 수정. 사용자 결정 |
+| 2026-12-11 | 5단계 평가 반영: 웹 화면 페이지 로딩 표시를 범위에 포함(1절 범위 밖에서 제외, 2절 WebView 행, 8절 사람 확인). 오류 처리와 앞으로/뒤로 버튼은 계속 범위 밖. 사용자 결정 |

@@ -225,7 +225,7 @@ enum SearchDateText {
 | 검색어 선택 | `.select(keyword:)` | 최근 검색어 또는 자동완성 후보 선택 (검색어 문자열을 받는다) |
 | 최근 검색어 삭제 | `.delete(keyword:)` | 검색어 하나 |
 | 전체 삭제 | `.deleteAll` | |
-| 취소 | `.cancel` | `취소` 버튼 |
+| 취소 | `.cancel` | `취소` 버튼. 화면은 `.cancel`을 보내지 않는다: `취소`를 누르면 시스템이 검색어를 비우고 키보드를 내리므로 `.queryChanged("")`로 S14가 성립한다. 검색 상태 종료(`isPresented == false`)는 화면 전환(push)으로도 일어나므로 취소로 보지 않는다 (결과 문서 P10) |
 
 ### 동작 규칙
 - S1. 앱을 처음 열면 `mode == .recent`이고, `recentSearches`는 저장된 최근 검색어를 날짜 내림차순으로 최대 10개 담는다.
@@ -305,6 +305,7 @@ enum SearchDateText {
 - 저장·삭제 후 `suggestions`가 UseCase가 돌려주는 최신 후보와 같다 (S13)
 - 앞뒤 공백이 있는 검색어를 제출하면 `query`가 공백 제거한 값이 된다 (S5)
 - 취소 시 `query == ""`, `.recent` (S14)
+- 결과 모드에서 `query`가 `""`로 바뀌면 `query == ""`, `.recent`이고 `recentSearches`가 UseCase가 돌려주는 최신 목록과 같다 (S9, S13, S14. 화면의 취소 경로: 6절 `취소` 행)
 - `SearchDateText`: 3월 9일 → `03. 09.`, 12월 25일 → `12. 25.` (S17). 테스트 입력 날짜는 실행 환경의 현재 달력·시간대로 만든다
 
 ### 사람이 시뮬레이터에서 확인
@@ -383,3 +384,5 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-08 | `SearchViewModel`을 State/Action(`send`) 형태와 `ObservableObject` + `@Published`로 변경, 검색창 입력 Action `.queryChanged` 추가(2·6·8절) |
 | 2026-12-09 | 8절 사람 확인에 "선택·공백 포함 제출 직후 결과 영역 유지(S9 예외)" 추가. 3단계 평가 지적 반영 |
 | 2026-12-09 | 2절에 시스템 문구 언어(개발 지역 `ko`) 결정 추가, 8절 Presentation에 "제출·선택 직후 같은 `query` 재입력 시 `.result` 유지(S9 예외)" 추가. 4단계 평가 지적 반영 |
+| 2026-12-11 | 결과 문서 5단계: 검색창이 활성인 채로 웹 화면을 push하면 시스템이 검색 상태를 끝내 `.cancel`이 가고 결과 모드가 풀리는 문제가 시뮬레이터에서 재현됨. 화면에서 검색 상태 종료 시 `.cancel`을 보내던 처리를 없애고, 취소는 검색어 비움(`.queryChanged("")`)으로 처리(6절 사용자 동작 표). `.cancel` 액션과 테스트는 유지. 사용자 결정 |
+| 2026-12-11 | 8절 Presentation 테스트에 "결과 모드에서 `query`가 `""`로 바뀌면 `.recent`, 최신 `recentSearches`" 추가(화면의 실제 취소 경로). 결과 문서 5단계 평가 반영 |
