@@ -47,9 +47,9 @@ final class AppCoordinator: ObservableObject, SearchCoordinator, SearchResultCoo
         return viewModel
     }
 
-    /// 1단계: 지금 형태의 `SearchResultView`에 결과 ViewModel 객체를 넘긴다 (계획 10절 1단계)
+    /// 결과 모드에서 보여 줄 결과 화면. 행 선택은 이 Coordinator가 받는다
     func resultView(for submission: SearchSubmission) -> SearchResultView {
-        SearchResultView(viewModel: self.resultViewModel(for: submission))
+        SearchResultView(viewModel: resultViewModel(for: submission), coordinator: self)
     }
 
     // C5

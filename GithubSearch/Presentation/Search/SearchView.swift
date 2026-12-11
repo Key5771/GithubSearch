@@ -8,34 +8,31 @@
 import SwiftUI
 
 /// 검색 화면 (계획 5절). 화면은 `send(_:)`로 동작을 보내고 `state`만 읽는다 (계획 6절).
-struct SearchView: View {
-    @StateObject private var viewModel: SearchViewModel
-    private let resultViewModelFactory: SearchResultViewModelFactory
+/// ViewModel은 소유자가 만든 객체를 관찰만 하고, 결과 화면은 Coordinator가 준다.
+/// 내비게이션 스택은 App이 구성한다 (이동·의존성 전달 계획 2절, 4절)
+struct SearchView<Coordinator: SearchCoordinator>: View {
+    @ObservedObject private var viewModel: SearchViewModel
+    private let coordinator: Coordinator
 
-    init(
-        viewModel: @autoclosure @escaping () -> SearchViewModel,
-        resultViewModelFactory: SearchResultViewModelFactory
-    ) {
-        _viewModel = StateObject(wrappedValue: viewModel())
-        self.resultViewModelFactory = resultViewModelFactory
+    init(viewModel: SearchViewModel, coordinator: Coordinator) {
+        self.viewModel = viewModel
+        self.coordinator = coordinator
     }
 
     var body: some View {
-        NavigationStack {
-            content
-                .navigationTitle("Search")
-                .searchable(
-                    text: queryBinding,
-                    placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "저장소 검색"
-                )
-                .onSubmit(of: .search) {
-                    viewModel.send(.submit)
-                }
-        }
-        .onAppear {
-            viewModel.send(.onAppear)
-        }
+        content
+            .navigationTitle("Search")
+            .searchable(
+                text: queryBinding,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "저장소 검색"
+            )
+            .onSubmit(of: .search) {
+                viewModel.send(.submit)
+            }
+            .onAppear {
+                viewModel.send(.onAppear)
+            }
     }
 
     /// 사용자가 검색창을 편집할 때만 `.queryChanged`를 보낸다.
@@ -55,12 +52,10 @@ struct SearchView: View {
         case .autocomplete:
             autocompleteList
         case .result(let submission):
-            // 제출마다 결과 영역과 ViewModel을 새로 만든다 (S10).
-            // 팩토리 호출은 autoclosure 안에 두어 처음 만들 때 한 번만 실행되게 한다
-            SearchResultView(
-                viewModel: resultViewModelFactory.makeSearchResultViewModel(keyword: submission.keyword)
-            )
-            .id(submission.id)
+            // 결과 ViewModel은 Coordinator가 제출별로 보관한다(C1~C3).
+            // 제출마다 결과 영역의 화면 상태(스크롤 위치 등)를 새로 시작한다 (S10, C7)
+            coordinator.resultView(for: submission)
+                .id(submission.id)
         }
     }
 

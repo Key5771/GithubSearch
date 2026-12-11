@@ -7,15 +7,18 @@
 
 import SwiftUI
 
-/// 검색 결과 영역 (계획 5절). 검색 화면의 결과 모드에서 제출 한 번에 하나가 만들어진다.
+/// 검색 결과 영역 (계획 5절). 검색 화면의 결과 모드에서 보여 준다.
 /// 화면은 `send(_:)`로 동작을 보내고 `state`만 읽는다 (계획 6절).
+/// ViewModel은 소유자가 만든 객체를 관찰만 하고, 행 선택은 Coordinator에 알린다 (이동·의존성 전달 계획 4절)
 struct SearchResultView: View {
-    @StateObject private var viewModel: SearchResultViewModel
+    @ObservedObject private var viewModel: SearchResultViewModel
+    private let coordinator: any SearchResultCoordinator
     /// 하단 로딩 표시의 식별자. 다음 페이지 요청이 시작될 때마다 바뀐다
     @State private var nextPageLoaderID = 0
 
-    init(viewModel: @autoclosure @escaping () -> SearchResultViewModel) {
-        _viewModel = StateObject(wrappedValue: viewModel())
+    init(viewModel: SearchResultViewModel, coordinator: any SearchResultCoordinator) {
+        self.viewModel = viewModel
+        self.coordinator = coordinator
     }
 
     var body: some View {
@@ -57,14 +60,16 @@ struct SearchResultView: View {
         List {
             Section {
                 ForEach(viewModel.state.items) { repo in
-                    // 행 선택 시 저장소 웹 화면으로 push
-                    NavigationLink {
-                        RepoWebView(name: repo.name, url: repo.htmlURL)
+                    // 행 선택은 Coordinator에 알린다. 이동 화살표는 두지 않는다 (R6)
+                    Button {
+                        coordinator.showRepository(repo)
                     } label: {
                         SearchResultRepoRow(repo: repo)
-                            .onAppear {
-                                viewModel.send(.itemAppeared(repo))
-                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .onAppear {
+                        viewModel.send(.itemAppeared(repo))
                     }
                 }
             } header: {
