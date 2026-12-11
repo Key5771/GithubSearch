@@ -3,7 +3,7 @@
 GitHub 저장소 검색 iOS 앱(SwiftUI)입니다. 프로젝트 설명은 [README.md](README.md)
 
 ## 기준 문서
-- 구현 계획: [docs/plans/search-screen-plan.md](docs/plans/search-screen-plan.md)(검색 화면), [docs/plans/search-result-plan.md](docs/plans/search-result-plan.md)(검색 결과)
+- 구현 계획: [docs/plans/search-screen-plan.md](docs/plans/search-screen-plan.md)(검색 화면), [docs/plans/search-result-plan.md](docs/plans/search-result-plan.md)(검색 결과), [docs/plans/navigation-coordinator-plan.md](docs/plans/navigation-coordinator-plan.md)(화면 이동·의존성 전달 리팩토링)
 - 인수조건: 같은 폴더의 `*-ac.md`
 - 계획 문서가 코드와 이 파일보다 우선합니다. 계획과 다르게 만들어야 하면 멈추고 계획 수정을 제안합니다.
   - 사용자가 요청할 때만 계획 문서를 고칩니다.
@@ -59,5 +59,4 @@ xcodebuild build-for-testing -project GithubSearch.xcodeproj -scheme GithubSearc
 ## AI 활용 기록 (`/prompt-log`)
 - 기록은 `docs/prompts/NN-<slug>.md`에 저장하고, `docs/README.md`의 기록 목록 표에 한 줄을 추가합니다.
 - 실명은 `[이름]`, 로컬 계정 경로는 `[계정]`으로 가리고, 이메일과 토큰은 쓰지 않습니다.
-- 사용자 메시지 끝에 `- 프롬프트 제외`가 붙어 있으면 그 원문은 기록에 싣지 않습니다. 그래도 누가(AI·사용자) 작업했는지는 사실대로 남깁니다.
 - AI가 틀렸다가 바로잡힌 내용은 숨기지 않고 기록합니다.

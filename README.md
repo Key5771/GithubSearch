@@ -61,7 +61,7 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 
 ```
 GithubSearch/
-├── App/                     # @main, 의존성 조립(AppAssembly)
+├── App/                     # @main, 의존성 조립(AppAssembly), AppCoordinator, AppRoute, ViewModel 팩토리
 ├── Domain/
 │   ├── Entities/            # RecentSearch, GitHubRepo, GitHubRepoPage, SearchError, SearchPolicy
 │   ├── Interfaces/          # Repository 프로토콜 (RecentSearchRepository, SearchRepository)
@@ -72,12 +72,13 @@ GithubSearch/
 │   ├── DTOs/                # API 응답 DTO
 │   └── Repositories/        # GitHubSearchRepository (DTO → Domain 변환)
 └── Presentation/
-    ├── Search/              # 검색 화면 View, SearchViewModel, SearchMode
-    ├── SearchResult/        # 결과 ViewModel·상태, ViewModel 팩토리 프로토콜
+    ├── Search/              # 검색 화면 View, SearchViewModel, SearchMode, SearchCoordinator
+    ├── SearchResult/        # 결과 ViewModel·상태, SearchResultCoordinator
     │   └── View/            # 결과 화면 View, 목록 행
     ├── RepoWeb/             # 저장소 웹 화면 (WKWebView 래퍼)
     └── Common/              # 날짜 표시 형식, 오류 문구
 GithubSearchTests/           # 단위 테스트 (Swift Testing)
+├── App/                     # AppCoordinator
 ├── Domain/
 ├── Data/
 ├── Presentation/
@@ -95,7 +96,7 @@ App ──▶ Presentation ──▶ Domain ◀── Data
 - **Domain:** Foundation만 import합니다. Presentation·Data 타입을 모릅니다.
 - **Presentation:** Domain만 참조합니다. 화면은 Domain 엔티티(`GitHubRepo` 등)만 다루고, DTO는 Data 밖으로 나가지 않습니다.
 - **Data:** Domain 프로토콜을 구현합니다. SwiftUI를 import하지 않습니다.
-- **App:** 구체 타입(Default UseCase, Repository, API 클라이언트)을 만드는 유일한 계층입니다.
+- **App:** 구체 타입(Default UseCase, Repository, API 클라이언트)을 만드는 유일한 계층입니다. 화면 이동과 ViewModel 소유도 App이 맡습니다.
 - **외부 패키지:** `import Alamofire`는 `Data/`에만, `import Kingfisher`는 `Presentation/`에만 있습니다.
 
 모듈이 하나라 컴파일러가 이 규칙을 강제하지 않습니다. 그래서 단계마다 `grep`으로 점검했습니다(계획 문서 3절).
@@ -105,7 +106,13 @@ App ──▶ Presentation ──▶ Domain ◀── Data
 ### MVVM + Clean Architecture
 - 정책(최근 검색어의 정렬·개수·중복 처리, 페이지 상한 등)은 Domain의 UseCase와 정책 타입에 둡니다. 화면과 저장·네트워크 방식에서 분리하기 위해서입니다.
 - 의존성은 생성자로 주입합니다. 테스트에서는 프로토콜 자리에 테스트 더블을 넣습니다.
-- 결과 화면 ViewModel은 제출할 때마다 새로 만들어야 합니다. 그래서 Presentation에 `SearchResultViewModelFactory` 프로토콜을 두고, App이 구현을 만들어 `SearchView`에 넘깁니다. 화면은 구체 타입을 모른 채 ViewModel을 받습니다.
+- 두 ViewModel은 App의 팩토리 프로토콜(`SearchViewModelFactory`, `SearchResultViewModelFactory`)로 만듭니다. `AppAssembly`가 UseCase·Repository·API 클라이언트를 앱 수명 동안 한 번 조립하고, 팩토리 구현은 그 의존성으로 ViewModel을 만듭니다. 화면은 구체 타입을 모른 채 만들어진 ViewModel 객체를 받습니다.
+
+### 화면 이동과 ViewModel 소유 (Coordinator)
+- 각 화면은 이동 의도만 Presentation의 프로토콜로 정합니다. 검색 화면은 `SearchCoordinator`(결과 모드에서 보여 줄 결과 화면), 결과 화면은 `SearchResultCoordinator`(행을 눌렀을 때 저장소 웹 화면으로 이동)입니다.
+- App의 `AppCoordinator` 하나가 두 프로토콜을 구현하고, `GithubSearchApp`이 앱 수명 동안 하나를 소유합니다. 내비게이션 스택과 이동 경로(`AppRoute`)도 App이 구성합니다. 결과 행은 버튼이라 오른쪽 이동 화살표가 없습니다.
+- `SearchViewModel`은 앱 수명 동안 하나입니다. 결과 ViewModel은 제출마다 만들어, 그 제출이 결과 모드에 있는 동안만 `AppCoordinator`가 보관합니다. 새 제출이나 결과 모드 이탈(검색어 비움·수정)이 일어나면 그 동작 안에서 보관을 놓아 진행 중인 요청이 취소됩니다.
+- 이 규칙은 SwiftUI의 View 수명에 맡기지 않고 `AppCoordinator` 단위 테스트로 확인합니다.
 
 ### ViewModel: State / Action
 두 화면의 ViewModel(`SearchViewModel`, `SearchResultViewModel`)은 같은 형태입니다.
@@ -117,7 +124,7 @@ final class SearchResultViewModel: ObservableObject {
 }
 ```
 - View는 `send(_:)`로 동작을 보내고 `state`만 읽습니다. 상태는 ViewModel 안에서만 바뀝니다.
-- `ObservableObject` + `@Published`를 쓰고, View는 `@StateObject`로 ViewModel을 보관합니다.
+- `ObservableObject` + `@Published`를 씁니다. ViewModel은 `AppCoordinator`가 소유하고, View는 `@ObservedObject`로 관찰만 합니다.
 - `send`가 일으키는 상태 변화는 바로 반영됩니다. 결과 ViewModel의 비동기 요청은 ViewModel이 가진 작업(`Task`) 하나로 관리합니다.
 
 ### 동시성
@@ -153,8 +160,8 @@ enum SearchMode: Equatable {
 | `취소`                  | `recent`                                           |
 
 - **최근 검색어:** UserDefaults에 최대 10개 저장합니다. 대소문자만 다른 같은 검색어는 하나로 합치고, 마지막에 입력한 표기와 시각으로 맨 앞에 둡니다. 검색을 실행하는 순간에 저장하므로, 검색이 실패해도 기록은 남습니다.
-- **같은 검색어 다시 제출:** 제출(`SearchSubmission`)마다 다른 `id`를 줍니다. 결과 화면은 이 `id`로 다시 만들어지므로 같은 검색어도 1페이지부터 새로 검색합니다.
-- **결과 화면의 위치:** 결과 화면은 검색 화면의 `NavigationStack` 안에 있습니다. 웹 화면에서 돌아와도 목록, 스크롤 위치, 진행 중이던 요청이 그대로입니다.
+- **같은 검색어 다시 제출:** 제출(`SearchSubmission`)마다 다른 `id`를 줍니다. `AppCoordinator`가 제출마다 결과 ViewModel을 새로 만들고 결과 화면도 이 `id`로 다시 만들어지므로, 같은 검색어도 1페이지부터 새로 검색합니다.
+- **결과 화면의 위치:** 결과 화면은 검색 화면의 결과 모드 영역이고, 내비게이션 스택은 App이 구성합니다. 결과 ViewModel은 `AppCoordinator`가 보관하므로 웹 화면에서 돌아와도 목록, 스크롤 위치, 진행 중이던 요청이 그대로입니다.
 - **취소 처리:** `취소`는 시스템이 검색어를 비울 때 들어오는 입력 변경으로 처리합니다. 검색창이 닫히는 일은 화면 전환(push) 중에도 일어나기 때문에 취소로 보지 않습니다.
 
 ### 페이지 불러오기 정책
@@ -191,7 +198,7 @@ enum SearchMode: Equatable {
 - 2xx가 아닌 응답은 본문이 결과 형태로 디코딩되더라도 오류로 처리합니다.
 
 ### 저장소 웹 화면
-- `WKWebView`를 `UIViewRepresentable`로 감싸 push로 엽니다. 화면 제목은 저장소 이름입니다. 페이지를 불러오는 동안 가운데에 로딩 표시가 나오고, 완료되거나 실패하면 사라집니다.
+- `WKWebView`를 `UIViewRepresentable`로 감싸 push로 엽니다. 결과 행을 누르면 `AppCoordinator`가 이동 경로에 추가합니다. 화면 제목은 저장소 이름입니다. 페이지를 불러오는 동안 가운데에 로딩 표시가 나오고, 완료되거나 실패하면 사라집니다.
 - iOS 26의 SwiftUI `WebView`는 최소 배포 버전(iOS 17.0) 때문에 쓰지 않았습니다.
 
 ### 테스트 구성
@@ -202,6 +209,7 @@ enum SearchMode: Equatable {
 | Domain | 최근 검색어 정책(정렬, 10개 제한, 중복 처리, 자동완성 후보), 검색 UseCase 전달 | `FakeRecentSearchRepository`, `StubSearchRepository`, 고정 시계 `TestClock` |
 | Data | UserDefaults 저장·복원, API 요청 URL(검색어 인코딩), 응답 매핑, 항목 제외, 상태 코드·오류 매핑 | 테스트마다 별도의 UserDefaults suite, `StubURLProtocol`(가짜 HTTP 응답) |
 | Presentation | 두 ViewModel의 상태 전환, 페이지 정책, 다시 시도, 취소, 날짜·오류 문구 | `FakeRecentSearchUseCase`, `FakeSearchRepositoriesUseCase` |
+| App | `AppCoordinator`의 검색 ViewModel 생성, 결과 ViewModel 보관·해제, 웹 화면 이동 경로 | `FakeSearchViewModelFactory`, `FakeSearchResultViewModelFactory` |
 
 - **Data 테스트:** `URLSessionConfiguration.protocolClasses`에 `StubURLProtocol`을 넣어 HTTP 응답을 가짜로 바꿉니다. 이렇게 Repository와 API 클라이언트를 실제 네트워크 없이 함께 검증합니다. 테스트 타깃은 Alamofire를 import하지 않습니다.
 - **결과 ViewModel 테스트:** Fake UseCase는 미리 정한 응답을 즉시 돌려줍니다. 테스트는 ViewModel이 노출한 요청 작업(`task`)이 끝날 때까지 기다린 뒤 상태를 검사합니다. `Task.sleep`으로 타이밍을 맞추지 않으므로 결과가 실행할 때마다 같습니다.

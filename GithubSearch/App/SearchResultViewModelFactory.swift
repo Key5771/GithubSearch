@@ -7,8 +7,7 @@
 
 import Foundation
 
-/// 검색어로 결과 ViewModel을 만드는 수단. 구현은 App이 제공해 검색 화면에 주입한다 (계획 6절).
-/// Presentation은 구체 UseCase·Repository를 만들지 않는다 (계획 3절)
+/// 검색어로 결과 ViewModel을 만드는 수단. `AppCoordinator`가 제출별로 쓴다 (계획 2절, 6절 C1)
 protocol SearchResultViewModelFactory {
     func makeSearchResultViewModel(keyword: String) -> SearchResultViewModel
 }

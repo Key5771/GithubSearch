@@ -51,7 +51,7 @@ Endpoint (원문): `[GET] https://api.github.com/search/repositories?q={keyword}
 | 아키텍처 | 짝 문서와 같다 (MVVM + Clean) | 사용자 결정. `SearchRepositoriesUseCase`는 Repository 호출을 전달하는 얇은 계층이지만 구조 일관성을 위해 둔다 |
 | 네트워크 | Alamofire 5.12.2 (Swift Package Manager, Exact Version) | 사용자 결정(기본 사용 라이브러리). 버전을 고정해 빌드 결과가 패키지 갱신에 좌우되지 않게 한다 |
 | 썸네일 이미지 | Kingfisher 8.17.1 (Swift Package Manager, Exact Version) | 사용자 결정. 스크롤 중 이미지 캐시. 버전 고정 이유는 네트워크와 같다 |
-| WebView | WebKit의 웹 뷰(`WKWebView`)를 SwiftUI로 감싸 화면 전환(push)으로 연다. 화면 제목은 저장소 `name`. 페이지를 불러오는 동안 가운데에 로딩 표시를 두고, 완료·실패 시 감춘다 | 요구사항이 WebView를 지정한다. iOS 26의 SwiftUI `WebView`는 최소 버전(iOS 17.0) 때문에 쓰지 않는다. 로딩 표시는 사용자 결정 |
+| WebView | WebKit의 웹 뷰(`WKWebView`)를 SwiftUI로 감싸 화면 전환(push)으로 연다. 결과 화면은 선택한 저장소를 `SearchResultCoordinator`에 알린다. 이동 경로는 App의 `AppCoordinator`가 추가하고, 스택은 App이 구성한다(이동·의존성 전달 계획 2절). 화면 제목은 저장소 `name`. 페이지를 불러오는 동안 가운데에 로딩 표시를 두고, 완료·실패 시 감춘다 | 요구사항이 WebView를 지정한다. iOS 26의 SwiftUI `WebView`는 최소 버전(iOS 17.0) 때문에 쓰지 않는다. 로딩 표시는 사용자 결정 |
 | 페이지 크기 | API 기본값(한 페이지 30개)을 쓴다. 요청에 `q`, `page` 외 파라미터를 넣지 않는다 | 요구사항 Endpoint 원문을 그대로 따른다 |
 | 다음 페이지 요청 시점 | 불러온 목록의 끝에서 10번째 이내 항목이 화면에 나타날 때 | 사용자 결정. "Scroll 중간에 미리 호출"의 기준 |
 | 페이지 상한 | **요청에 성공한 페이지 수 × 30**이 `min(total_count, 1000)` 이상이면 더 요청하지 않는다. 걸러지거나 중복으로 빠진 항목 수와는 무관하다. 단, 걸러낸 뒤 항목이 하나도 없는 페이지는 종료로 본다(P8, 드문 경우를 위한 의도된 단순화) | GitHub 검색 API는 검색당 최대 1,000개 결과만 제공하고, 그 범위를 넘는 페이지 요청은 오류(422)가 된다 |
@@ -79,7 +79,7 @@ GithubSearch/
 │   ├── DTOs/            # SearchRepositoriesResponseDTO.swift: SearchRepositoriesResponseDTO, GitHubRepoDTO, GitHubOwnerDTO
 │   └── Repositories/    # SearchRepository 구현
 └── Presentation/
-    ├── SearchResult/    # 결과 목록 View, SearchResultViewModel, SearchResultViewModelFactory(프로토콜)
+    ├── SearchResult/    # 결과 목록 View, SearchResultViewModel, SearchResultCoordinator(프로토콜)
     └── RepoWeb/         # WebView 화면
 GithubSearchTests/
 ├── Domain/
@@ -87,6 +87,7 @@ GithubSearchTests/
 ├── Presentation/
 └── TestDoubles/
 ```
+- 결과 ViewModel 팩토리(`SearchResultViewModelFactory` 프로토콜과 구현), `AppCoordinator`, 이동 경로 `AppRoute`는 App에 있다(이동·의존성 전달 계획 3절).
 
 ### 의존 방향
 짝 문서와 같다: `App → Presentation → Domain ← Data`, App은 Data의 구체 타입을 생성한다.
@@ -175,7 +176,7 @@ protocol SearchRepositoriesUseCase {
 | 영역 | 내용 |
 |---|---|
 | 총 개수 | 목록 위에 `{total_count}개 저장소`, 지역 설정과 무관한 천 단위 쉼표 (예: `266,714개 저장소`) |
-| 목록 행 | 왼쪽 썸네일(`avatarURL`, 없거나 실패하면 자리 표시), 제목 `name`, 그 아래 설명 `ownerLogin` |
+| 목록 행 | 왼쪽 썸네일(`avatarURL`, 없거나 실패하면 자리 표시), 제목 `name`, 그 아래 설명 `ownerLogin`. 행 오른쪽 이동 화살표는 없고, 행 전체를 누를 수 있다 |
 | 목록 하단 | 다음 페이지 로딩 중이면 로딩 표시. 다음 페이지 실패면 문구 + `다시 시도` |
 | 첫 페이지 로딩 | 결과 영역에 로딩 표시 |
 | 첫 페이지 실패 | 결과 영역에 문구 + `다시 시도` |
@@ -184,7 +185,7 @@ protocol SearchRepositoriesUseCase {
 
 | 어디서 | 무엇을 하면 | 결과 |
 |---|---|---|
-| 결과 목록 | 행 선택 | 저장소 웹 화면으로 push, `htmlURL`과 `name`을 넘긴다 |
+| 결과 목록 | 행 선택 | `SearchResultCoordinator`에 저장소를 알리고, App이 저장소 웹 화면으로 push한다. `htmlURL`과 `name`을 넘긴다 |
 | 저장소 웹 화면 | 뒤로 가기 | 결과 목록(스크롤 위치·불러온 목록 유지) |
 | 결과 영역 | 첫 페이지 `다시 시도` | 1페이지를 다시 요청 |
 | 목록 하단 | `다시 시도` | 실패한 다음 페이지를 다시 요청 |
@@ -240,9 +241,9 @@ enum SearchErrorMessage {
 - `SearchResultViewModel`은 검색어와 `SearchRepositoriesUseCase`를 생성자로 받는다. 제출 한 번에 하나가 만들어지고, 결과 영역을 떠나면(새 제출, 결과 모드 이탈) 버려진다.
 - `send`는 동기 함수다. 요청을 시작하는 동작은 `send` 안에서 바로 새 요청 작업을 `task`에 담는다. 테스트는 이 작업이 끝날 때까지 기다린 뒤 상태를 검사한다.
 - 동작에 따른 상태 변화(다음 페이지 요청·재시도 시 `nextPageState == .loading`, 첫 페이지 재시도 시 `phase == .loading`)와 중복 요청 방지 판단은 `send` 안에서 바로 일어난다. 응답 전에 같은 동작이 연달아 와도 요청은 한 번이다.
-- App이 "검색어 → `SearchResultViewModel`"을 만드는 수단을 검색 화면 View에 주입한다. 짝 문서의 `SearchViewModel` 생성자·상태는 바꾸지 않고, Presentation은 구체 UseCase·Repository를 생성하지 않는다.
-  - 수단은 Presentation의 `SearchResultViewModelFactory` 프로토콜(`makeSearchResultViewModel(keyword:)`)이다. App이 구현(`DefaultSearchResultViewModelFactory`)을 만들어 `SearchView` 생성자로 넘긴다.
-  - 구현은 UseCase 하나를 들고 있어, 네트워크 세션(`GitHubAPIClient`)은 앱 전체에서 공유하고 결과 ViewModel은 제출마다 새로 만든다(P11).
+- 결과 ViewModel은 App이 만들고 소유한다. 짝 문서의 `SearchViewModel` 생성자·상태는 바꾸지 않고, Presentation은 구체 UseCase·Repository를 생성하지 않는다.
+  - 수단은 App의 `SearchResultViewModelFactory` 프로토콜(`makeSearchResultViewModel(keyword:)`)이다. `AppCoordinator`가 제출별로 이 팩토리로 만들어, 그 제출이 결과 모드에 있는 동안만 보관하고 결과 화면에 객체로 넘긴다(이동·의존성 전달 계획 6절 C1~C4).
+  - 구현(`DefaultSearchResultViewModelFactory`)은 `AppAssembly`가 앱 수명 동안 한 번 만든 UseCase 하나를 들고 있어, 네트워크 세션(`GitHubAPIClient`)은 앱 전체에서 공유하고 결과 ViewModel은 제출마다 새로 만든다(P11).
 
 ### 사용자 동작
 | 동작 | Action | 설명 |
@@ -420,3 +421,4 @@ xcodebuild test -project GithubSearch.xcodeproj -scheme GithubSearch \
 | 2026-12-10 | 결과 ViewModel 생성 수단을 팩토리 객체로 구체화: Presentation에 `SearchResultViewModelFactory` 프로토콜, App에 `DefaultSearchResultViewModelFactory` 구현, `SearchView` 생성자로 주입(3·6절). 사용자 결정 |
 | 2026-12-11 | 5단계 시뮬레이터 확인 반영: 검색창이 활성인 채로 push하면 검색 상태 종료로 결과 모드가 풀리던 문제(P10 위반) 재현. P10에 "검색 상태 종료를 취소로 보지 않는다" 추가, 짝 문서 6절 `취소` 행 수정. 사용자 결정 |
 | 2026-12-11 | 5단계 평가 반영: 웹 화면 페이지 로딩 표시를 범위에 포함(1절 범위 밖에서 제외, 2절 WebView 행, 8절 사람 확인). 오류 처리와 앞으로/뒤로 버튼은 계속 범위 밖. 사용자 결정 |
+| 2026-12-11 | 화면 이동·의존성 전달 리팩토링 반영([navigation-coordinator-plan.md](navigation-coordinator-plan.md), 이슈 #29): 결과 ViewModel 팩토리를 App으로 이동하고 `AppCoordinator`가 결과 ViewModel을 보관(3·6절), 행 선택은 `SearchResultCoordinator`로 알림·화살표 없음(2·5절) |
